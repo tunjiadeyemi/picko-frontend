@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Picko
 
-## Getting Started
+Virtual try-on shop: vendors upload products (with a product type), customers save **one fittings photo** in Settings, then try on any product via a free Hugging Face CatVTON Space.
 
-First, run the development server:
+## Stack
+
+- Next.js (App Router) + TypeScript + Tailwind
+- Supabase (Auth, Postgres, Storage) — free tier
+- Hugging Face Space: [`multimodalart/CatVTON-zerogpu`](https://huggingface.co/spaces/multimodalart/CatVTON-zerogpu)
+
+## Setup
+
+### 1. Supabase
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Copy Project URL + anon key into `.env.local` (from `.env.local.example`).
+3. Apply schema via CLI (requires [Docker](https://docs.docker.com/get-docker/) for local stack, or link to cloud):
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run db:link          # once: link to your remote project
+npm run db:push          # apply supabase/migrations to remote
+
+# Local Supabase (optional)
+npm run supabase:start   # start local stack
+npm run db:reset         # reset local DB, run migrations + seed.sql
+npm run db:seed          # seed local DB only (after migrations)
+npm run db:pull          # pull remote schema into a new migration file
+npm run db:migration:new # create an empty migration (pass name after --)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+4. Auth → Providers: enable Email. For local demos you can disable “Confirm email”.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 2. Env
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.local.example .env.local
+# fill in NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY
+```
 
-## Learn More
+### 3. Run
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Demo flow
 
-## Deploy on Vercel
+1. **Sign up as vendor** → Upload a product (title, price, **product type**, image).
+2. **Sign up as customer** (or same browser different account) → **Settings** → upload fittings photo once.
+3. Open a product → **Try it on** (uses saved fittings photo; no per-product selfie).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Try-on notes
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Free Spaces can be slow, queued, or cold. Wait 1–2 minutes; retry if needed.
+- If the Space API endpoint names differ, adjust attempts in [`src/lib/tryon.ts`](src/lib/tryon.ts).
+- Optional `HF_TOKEN` in `.env.local` if the Space requires auth.
+
+## Deploy
+
+- Push to GitHub → import on [Vercel](https://vercel.com) free hobby.
+- Add the same env vars in Vercel.
+- Set `NEXT_PUBLIC_SITE_URL` to your production URL.
+- In Supabase Auth → URL config, add your Vercel URL to redirect allow list.

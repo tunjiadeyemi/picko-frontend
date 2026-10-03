@@ -1,0 +1,169 @@
+Picko — project summary (for parent monorepo / backend spin-up)
+================================================================
+
+What this is
+------------
+Virtual try-on e-commerce MVP:
+- Vendors upload product images + price + product type (shirt, skirt, bag, rings, etc.)
+- Customers upload ONE fittings photo in Settings (reused for every try-on)
+- Customer opens a product → "Try it on" → Hugging Face CatVTON Space composites fittings photo + product
+- No per-product selfie upload; settings gate if fittings photo missing
+- Settings nav is CUSTOMERS ONLY (vendors see Shop / My products / Upload)
+
+Current repo (this folder: ecomm / Picko frontend)
+-------------------------------------------------
+Stack today:
+- Next.js 16 (App Router) + TypeScript + Tailwind 4
+- shadcn/ui (radix-nova) + Lucide icons
+- Supabase: Auth, Postgres, Storage, RLS
+- Try-on: Hugging Face Space multimodalart/CatVTON-zerogpu via @gradio/client
+- Deploy target: Vercel free; HF Space for GPU (free, cold starts / queues)
+
+Key paths:
+- src/app/login          — sign in / sign up (customer | vendor), password show/hide
+- src/app/products       — public shop
+- src/app/products/[id]  — product detail + Try it on
+- src/app/settings       — customer fittings photo (once, replaceable)
+- src/app/vendor         — vendor product list
+- src/app/vendor/upload  — product create (title, price, searchable product type, image)
+- src/app/api/try-on     — server proxy → HF Space; uses profile.fittings_image_url
+- src/lib/product-types.ts — curated types → CatVTON cloth category (upper/lower/overall)
+- src/lib/tryon.ts       — Gradio Client call to /submit_function
+- supabase/migrations/   — schema source of truth for CLI
+- supabase/schema.sql    — reference copy
+- package.json scripts: db:push, db:pull, db:reset, db:seed, db:migration:new, supabase:start/stop
+
+Env (Next.js)
+-------------
+Prefer .env.local (overrides .env). Required public vars:
+  NEXT_PUBLIC_SUPABASE_URL
+  NEXT_PUBLIC_SUPABASE_ANON_KEY
+  NEXT_PUBLIC_SITE_URL
+  TRYON_HF_SPACE=multimodalart/CatVTON-zerogpu   (server-side OK)
+Never put SERVICE_ROLE / secrets under NEXT_PUBLIC_.
+
+Core data model (Supabase / Postgres)
+-------------------------------------
+profiles
+  id (auth.users), role (vendor|customer), display_name,
+  fittings_image_url, fittings_updated_at, created_at
+
+products
+  id, vendor_id → profiles, title, price_cents, currency,
+  image_url, product_type, created_at
+
+tryons
+  id, user_id, product_id, result_image_url,
+  status (pending|succeeded|failed), error_message, created_at
+
+Storage buckets (public read): product-images, fittings, tryon-results
+RLS: vendors insert/delete own products; users own tryons/fittings; products readable by all
+
+Product types (searchable dropdown)
+-----------------------------------
+Upper: shirt, t-shirt, blouse, hoodie, jacket, coat, sweater → upper_body
+Lower: pants, jeans, skirt, shorts → lower_body
+Full: dress, jumpsuit → dresses
+Accessories / jewelry / footwear → accessory (prompt hint; weaker for pure VTON)
+
+Try-on flow
+-----------
+1. Customer must be signed in + have fittings_image_url
+2. POST /api/try-on { productId }
+3. Load fittings + product; map product_type → cloth type
+4. Call HF Space /submit_function (person ImageEditor, garment, clothType, steps, cfg, seed, show type)
+5. Store result in tryon-results (best effort); write tryons row succeeded/failed
+6. Free Space: slow, may cold-start; expect 30s–2min
+
+Planned / requested next: vendor metrics
+----------------------------------------
+Per product for vendors:
+  - visits / page views
+  - trials (try-on started)
+  - successes / failures (from tryons status)
+Suggested table: product_events (product_id, event_type, user_id nullable, created_at)
+  event_type: view | tryon_started | tryon_succeeded | tryon_failed
+Vendor dashboard aggregates counts per product.
+
+Architecture decision (current advice)
+--------------------------------------
+- Next.js Route Handlers ARE a valid backend for MVP scale.
+- Do NOT force a monorepo yet unless extracting a separate API for workers/queues or a second client.
+- If moving off Supabase: prefer Postgres + Drizzle inside one Next app first; extract apps/api later if needed.
+- User intent: create a PARENT folder and spin up a Node.js backend repo — operate from parent with this context.
+
+Suggested parent layout (if proceeding)
+---------------------------------------
+parent/                    (e.g. picko/ or ecomm-workspace/)
+  apps/
+    web/                   ← this Next.js repo (current ecomm)
+    api/                   ← new Node backend
+  packages/                ← optional later: shared types, db schema
+  summary.txt              ← copy or symlink this file
+
+Or flat:
+parent/
+  web/                     ← this repo
+  api/                     ← Nest or plain Node
+  summary.txt
+
+Backend ownership split (if api/ is created)
+--------------------------------------------
+Move to api over time:
+  - Auth (if leaving Supabase Auth) or validate JWT from Supabase
+  - Products CRUD + storage signed URLs
+  - Try-on orchestration (queue job → HF Space → persist result)
+  - Metrics ingestion + vendor analytics endpoints
+Keep in web initially or permanently:
+  - UI, SSR, marketing pages
+  - Can keep Next as BFF calling api
+
+NestJS vs Node.js (recommendation)
+----------------------------------
+"Node.js" alone usually means Express/Fastify/Hono — you choose structure.
+NestJS is a structured framework ON TOP of Node (often Express or Fastify under the hood).
+
+Choose NestJS if:
+  - You want Angular-like modules, DI, decorators, guards, pipes
+  - You expect the API to grow (auth, metrics, admin, queues, websockets)
+  - You want a learning path that maps well to larger team codebases
+  - You like opinionated folder structure out of the box
+
+Choose plain Node (Express/Fastify/Hono) if:
+  - You want maximum simplicity and fewer concepts
+  - API is thin: CRUD + one try-on proxy + metrics counts
+  - Faster to ship while learning fundamentals (HTTP, middleware, SQL)
+
+For THIS project right now:
+  - Learning NestJS is fine and transferable — good long-term investment
+  - For Picko MVP alone, Nest is slightly heavier than needed
+  - Balanced path: learn Nest on the new api/ if the goal is skill-building;
+    keep web on Next; share types; call Nest from Next for try-on + metrics
+  - Do not rewrite everything at once — migrate endpoints gradually
+
+Free / cost constraints
+-----------------------
+- No paid fal/Replicate for try-on; HF Space (or Colab backup)
+- This Mac cannot run CatVTON locally (Intel Iris)
+- Supabase + Vercel free tiers for app hosting
+
+Demo accounts / roles
+---------------------
+Signup chooses role: customer | vendor (stored in auth metadata → profiles trigger)
+Vendor: upload products
+Customer: settings fittings photo → try on
+
+Commands (web)
+--------------
+npm run dev
+npm run db:link / db:push / db:pull / db:reset / db:seed
+npm run supabase:start   (Docker local stack)
+
+Success criteria (v1)
+---------------------
+- Vendor uploads product with type + price + image
+- Customer sets one fittings photo
+- Try-on works when HF Space is awake
+- Vendors should eventually see visits + trials per product
+
+Last updated: 2026-10-03

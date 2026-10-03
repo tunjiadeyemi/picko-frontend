@@ -1,0 +1,14 @@
+-- Optional local seed data (runs after migrations on `npm run db:reset`).
+-- Auth users must be created via the app or Supabase Auth; add SQL here for
+-- reference tables or demo rows that do not depend on auth.users.
+
+-- Example (uncomment after you have a vendor user id from auth):
+-- insert into public.products (vendor_id, title, price_cents, currency, image_url, product_type)
+-- values (
+--   '00000000-0000-0000-0000-000000000000',
+--   'Demo tee',
+--   2999,
+--   'USD',
+--   'https://placehold.co/600x800',
+--   't-shirt'
+-- );
