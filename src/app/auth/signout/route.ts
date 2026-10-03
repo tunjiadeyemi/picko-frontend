@@ -1,10 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
+/** Kept for compatibility; client clears JWT from localStorage. */
 export async function POST() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  return NextResponse.redirect(new URL("/", process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"), {
-    status: 303,
-  });
+  return NextResponse.redirect(new URL("/products", process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3001"));
 }

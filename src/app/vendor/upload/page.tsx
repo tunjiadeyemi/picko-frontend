@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, Upload } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { api, getToken, uploadToPresignedUrl } from "@/lib/api";
+import type { Product, Profile } from "@/lib/types";
 import { ProductTypeSelect } from "@/components/ProductTypeSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,24 +29,22 @@ export default function VendorUploadPage() {
 
   useEffect(() => {
     (async () => {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
+      if (!getToken()) {
         window.location.href = "/login?next=/vendor/upload";
         return;
       }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-      if (profile?.role !== "vendor") {
-        setMessage("Only vendor accounts can upload products. Sign up as a vendor.");
-        return;
+      try {
+        const me = await api<Profile>("/auth/me");
+        if (me.role !== "vendor") {
+          setMessage(
+            "Only vendor accounts can upload products. Sign up as a vendor.",
+          );
+          return;
+        }
+        setAllowed(true);
+      } catch {
+        window.location.href = "/login?next=/vendor/upload";
       }
-      setAllowed(true);
     })();
   }, []);
 
@@ -54,11 +53,6 @@ export default function VendorUploadPage() {
     if (!file || !productType) return;
     setLoading(true);
     setMessage(null);
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
 
     const priceCents = Math.round(parseFloat(price) * 100);
     if (Number.isNaN(priceCents) || priceCents < 0) {
@@ -67,44 +61,38 @@ export default function VendorUploadPage() {
       return;
     }
 
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-    const { error: uploadError } = await supabase.storage
-      .from("product-images")
-      .upload(path, file, { contentType: file.type });
-
-    if (uploadError) {
+    try {
+      const contentType = file.type || "image/jpeg";
+      const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>(
+        "/storage/presign-upload",
+        {
+          method: "POST",
+          body: { kind: "products", contentType },
+        },
+      );
+      await uploadToPresignedUrl(uploadUrl, file);
+      const product = await api<Product>("/products", {
+        method: "POST",
+        body: {
+          title,
+          priceCents,
+          currency: "USD",
+          imageObjectKey: key,
+          productType,
+        },
+      });
+      window.location.href = `/products/${product.id}`;
+    } catch (err) {
       setLoading(false);
-      setMessage(uploadError.message);
-      return;
+      setMessage(err instanceof Error ? err.message : "Upload failed");
     }
-
-    const { data: urlData } = supabase.storage.from("product-images").getPublicUrl(path);
-
-    const { data, error } = await supabase
-      .from("products")
-      .insert({
-        vendor_id: user.id,
-        title,
-        price_cents: priceCents,
-        currency: "USD",
-        image_url: urlData.publicUrl,
-        product_type: productType,
-      })
-      .select("id")
-      .single();
-
-    setLoading(false);
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-    window.location.href = `/products/${data.id}`;
   }
 
   if (!allowed && !message) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-16 text-muted-foreground">Loading…</main>
+      <main className="mx-auto max-w-lg px-4 py-16 text-muted-foreground">
+        Loading…
+      </main>
     );
   }
 
@@ -129,7 +117,8 @@ export default function VendorUploadPage() {
             Upload product
           </CardTitle>
           <CardDescription>
-            Add a photo, price, and product type so try-on prompting stays accurate.
+            Add a photo, price, and product type so try-on prompting stays
+            accurate.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -155,7 +144,11 @@ export default function VendorUploadPage() {
                 onChange={(e) => setPrice(e.target.value)}
               />
             </div>
-            <ProductTypeSelect value={productType} onChange={setProductType} required />
+            <ProductTypeSelect
+              value={productType}
+              onChange={setProductType}
+              required
+            />
             <div className="space-y-2">
               <Label htmlFor="image">Product image</Label>
               <Input

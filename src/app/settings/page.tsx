@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Upload } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { api, getToken, uploadToPresignedUrl } from "@/lib/api";
 import type { Profile } from "@/lib/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,22 +28,24 @@ export default function SettingsPage() {
 
   useEffect(() => {
     (async () => {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
+      if (!getToken()) {
         window.location.href = "/login?next=/settings";
         return;
       }
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-      setProfile(data);
-      setPreview(data?.fittings_image_url ?? null);
-      setReady(true);
+      try {
+        const me = await api<Profile>("/profiles/me");
+        if (me.role !== "customer") {
+          setMessage("Settings are for customer accounts.");
+          setError(true);
+          setReady(true);
+          return;
+        }
+        setProfile(me);
+        setPreview(me.fittingsImageUrl);
+        setReady(true);
+      } catch {
+        window.location.href = "/login?next=/settings";
+      }
     })();
   }, []);
 
@@ -53,50 +55,49 @@ export default function SettingsPage() {
     setLoading(true);
     setMessage(null);
     setError(false);
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${user.id}/fittings.${ext}`;
-    const { error: uploadError } = await supabase.storage
-      .from("fittings")
-      .upload(path, file, { upsert: true, contentType: file.type });
-
-    if (uploadError) {
+    try {
+      const contentType = file.type || "image/jpeg";
+      const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>(
+        "/storage/presign-upload",
+        {
+          method: "POST",
+          body: { kind: "fittings", contentType },
+        },
+      );
+      await uploadToPresignedUrl(uploadUrl, file);
+      const updated = await api<Profile>("/profiles/me/fittings", {
+        method: "PATCH",
+        body: { fittingsObjectKey: key },
+      });
+      const me = await api<Profile>("/profiles/me");
+      setProfile(me);
+      setPreview(me.fittingsImageUrl);
+      setFile(null);
+      setMessage("Fittings photo saved. You can try on any product now.");
+      void updated;
+    } catch (err) {
+      setError(true);
+      setMessage(err instanceof Error ? err.message : "Upload failed");
+    } finally {
       setLoading(false);
-      setError(true);
-      setMessage(uploadError.message);
-      return;
     }
-
-    const { data: urlData } = supabase.storage.from("fittings").getPublicUrl(path);
-    const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`;
-
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({
-        fittings_image_url: publicUrl,
-        fittings_updated_at: new Date().toISOString(),
-      })
-      .eq("id", user.id);
-
-    setLoading(false);
-    if (updateError) {
-      setError(true);
-      setMessage(updateError.message);
-      return;
-    }
-    setPreview(publicUrl);
-    setFile(null);
-    setMessage("Fittings photo saved. You can try on any product now.");
   }
 
   if (!ready) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-16 text-muted-foreground">Loading…</main>
+      <main className="mx-auto max-w-lg px-4 py-16 text-muted-foreground">
+        Loading…
+      </main>
+    );
+  }
+
+  if (error && !profile) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-16">
+        <Alert variant="destructive">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      </main>
     );
   }
 
@@ -108,7 +109,8 @@ export default function SettingsPage() {
             Settings
           </CardTitle>
           <CardDescription>
-            Upload one fittings photo. Picko reuses it for every try-on — no per-product uploads.
+            Upload one fittings photo. Picko reuses it for every try-on — no
+            per-product uploads.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -162,13 +164,20 @@ export default function SettingsPage() {
               ) : (
                 <>
                   <Upload />
-                  {preview && !file ? "Replace fittings photo" : "Save fittings photo"}
+                  {preview && !file
+                    ? "Replace fittings photo"
+                    : "Save fittings photo"}
                 </>
               )}
             </Button>
           </form>
 
-          <Button variant="ghost" size="sm" asChild className="px-0 text-muted-foreground">
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="px-0 text-muted-foreground"
+          >
             <Link href="/products">
               <ArrowLeft />
               Back to shop

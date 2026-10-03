@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { api, getToken } from "@/lib/api";
 import type { Product } from "@/lib/types";
 import { getProductType } from "@/lib/product-types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,20 +23,16 @@ export default function VendorDashboardPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   async function load() {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
+    if (!getToken()) {
       window.location.href = "/login?next=/vendor";
       return;
     }
-    const { data } = await supabase
-      .from("products")
-      .select("*")
-      .eq("vendor_id", user.id)
-      .order("created_at", { ascending: false });
-    setProducts(data ?? []);
+    try {
+      const data = await api<Product[]>("/products/mine");
+      setProducts(data);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Failed to load");
+    }
   }
 
   useEffect(() => {
@@ -44,21 +40,24 @@ export default function VendorDashboardPage() {
   }, []);
 
   async function remove(id: string) {
-    const supabase = createClient();
-    const { error } = await supabase.from("products").delete().eq("id", id);
-    if (error) {
-      setMessage(error.message);
-      return;
+    try {
+      await api(`/products/${id}`, { method: "DELETE" });
+      setProducts((p) => p.filter((x) => x.id !== id));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Delete failed");
     }
-    setProducts((p) => p.filter((x) => x.id !== id));
   }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-4xl">My products</h1>
-          <p className="mt-2 text-muted-foreground">Manage what customers can try on.</p>
+          <h1 className="font-[family-name:var(--font-display)] text-4xl">
+            My products
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Manage what customers can try on.
+          </p>
         </div>
         <Button asChild>
           <Link href="/vendor/upload">
@@ -79,17 +78,28 @@ export default function VendorDashboardPage() {
         )}
         {products.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-4 py-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.image_url} alt="" className="size-16 rounded-md object-cover" />
+            {p.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={p.imageUrl}
+                alt=""
+                className="size-16 rounded-md object-cover"
+              />
+            ) : (
+              <div className="size-16 rounded-md bg-muted" />
+            )}
             <div className="min-w-0 flex-1">
-              <Link href={`/products/${p.id}`} className="font-medium hover:underline">
+              <Link
+                href={`/products/${p.id}`}
+                className="font-medium hover:underline"
+              >
                 {p.title}
               </Link>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Badge variant="secondary">
-                  {getProductType(p.product_type)?.label ?? p.product_type}
+                  {getProductType(p.productType)?.label ?? p.productType}
                 </Badge>
-                <span>{formatPrice(p.price_cents, p.currency)}</span>
+                <span>{formatPrice(p.priceCents, p.currency)}</span>
               </div>
             </div>
             <Button

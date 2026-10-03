@@ -1,35 +1,42 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Camera, LogOut, Package, Plus, Store } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { api, clearToken, getToken } from "@/lib/api";
+import type { Profile } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 
-export async function Nav() {
-  const configured =
-    !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+export function Nav() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  let email: string | null = null;
-  let role: string | null = null;
-  let fittingsReady = false;
+  useEffect(() => {
+    (async () => {
+      if (!getToken()) {
+        setLoaded(true);
+        return;
+      }
+      try {
+        const me = await api<Profile>("/auth/me");
+        setProfile(me);
+      } catch {
+        clearToken();
+      } finally {
+        setLoaded(true);
+      }
+    })();
+  }, []);
 
-  if (configured) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      email = user.email ?? null;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, fittings_image_url")
-        .eq("id", user.id)
-        .maybeSingle();
-      role = profile?.role ?? null;
-      fittingsReady = !!profile?.fittings_image_url;
-    }
+  function signOut() {
+    clearToken();
+    window.location.href = "/products";
   }
+
+  const role = profile?.role ?? null;
+  const fittingsReady = !!profile?.fittingsObjectKey;
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
@@ -77,13 +84,11 @@ export async function Nav() {
             </Button>
           )}
           <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
-          {email ? (
-            <form action="/auth/signout" method="post">
-              <Button type="submit" variant="ghost" size="sm">
-                <LogOut />
-                Sign out
-              </Button>
-            </form>
+          {!loaded ? null : profile ? (
+            <Button type="button" variant="ghost" size="sm" onClick={signOut}>
+              <LogOut />
+              Sign out
+            </Button>
           ) : (
             <Button size="sm" asChild>
               <Link href="/login">Sign in</Link>

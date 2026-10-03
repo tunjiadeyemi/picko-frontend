@@ -1,31 +1,41 @@
 export type UserRole = "vendor" | "customer";
 
+export type AuthUser = {
+  id: string;
+  email: string;
+  role: UserRole;
+  displayName: string | null;
+};
+
 export type Profile = {
   id: string;
+  email: string;
   role: UserRole;
-  display_name: string | null;
-  fittings_image_url: string | null;
-  fittings_updated_at: string | null;
-  created_at: string;
+  displayName: string | null;
+  fittingsObjectKey: string | null;
+  fittingsImageUrl: string | null;
+  fittingsUpdatedAt: string | null;
 };
 
 export type Product = {
   id: string;
-  vendor_id: string;
+  vendorId: string;
   title: string;
-  price_cents: number;
+  priceCents: number;
   currency: string;
-  image_url: string;
-  product_type: string;
-  created_at: string;
+  imageObjectKey: string;
+  imageUrl: string | null;
+  productType: string;
+  createdAt: string;
 };
 
-export type TryOn = {
+export type TryOnResult = {
   id: string;
-  user_id: string;
-  product_id: string;
-  result_image_url: string | null;
+  userId: string;
+  productId: string;
+  resultObjectKey: string | null;
+  resultUrl?: string | null;
   status: "pending" | "succeeded" | "failed";
-  error_message: string | null;
-  created_at: string;
+  errorMessage: string | null;
+  createdAt: string;
 };
