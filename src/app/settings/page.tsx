@@ -9,13 +9,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
 const MAX_BYTES = 8_000_000;
 
@@ -121,115 +114,116 @@ export default function SettingsPage() {
   const scanLabel = profile?.fittingsScanStatus;
 
   return (
-    <main className="mx-auto max-w-lg px-4 py-12">
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-[family-name:var(--font-display)] text-3xl">
-            Settings
-          </CardTitle>
-          <CardDescription>
-            Upload one fittings photo (max 8MB). Virtual try-on uses this photo
-            for clothing only (tops, bottoms, dresses).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="overflow-hidden rounded-xl border bg-muted">
-            {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={preview}
-                alt="Your fittings photo"
-                className="aspect-[3/4] w-full object-cover"
-              />
-            ) : (
-              <div className="flex aspect-[3/4] items-center justify-center text-sm text-muted-foreground">
-                No fittings photo yet
-              </div>
-            )}
-          </div>
+    <main className="mx-auto max-w-lg px-4 py-12 md:py-16">
+      <header className="picko-rise">
+        <p className="text-[0.7rem] font-semibold tracking-[0.22em] text-[var(--signal)] uppercase">
+          Profile
+        </p>
+        <h1 className="font-display mt-3 text-4xl font-semibold tracking-tight md:text-5xl">
+          Settings
+        </h1>
+        <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+          Upload one fittings photo (max 8MB). Virtual try-on uses this photo
+          for clothing only (tops, bottoms, dresses).
+        </p>
+      </header>
 
-          {scanLabel && (
-            <p className="text-sm text-muted-foreground">
-              Scan status: <span className="font-medium">{scanLabel}</span>
-            </p>
-          )}
-
-          <div className="space-y-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-            <p className="font-medium text-foreground">
-              Best fittings photo
-            </p>
-            <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-              <li>
-                Stand facing the camera, full torso visible (head to hips or
-                full body)
-              </li>
-              <li>
-                Arms slightly away from your sides so sleeves and waist are
-                clear
-              </li>
-              <li>
-                Even lighting, plain background — avoid harsh shadows and
-                busy rooms
-              </li>
-              <li>
-                Wear simple, fitted clothes (not bulky coats or loose layers)
-              </li>
-              <li>
-                One person only — no group shots, mirrors, or heavy cropping
-              </li>
-            </ul>
-          </div>
-
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="fittings">Fittings photo</Label>
-              <Input
-                id="fittings"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                required={!preview}
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  setFile(f);
-                  if (f) setPreview(URL.createObjectURL(f));
-                }}
-              />
+      <div className="picko-rise-delay-1 mt-10 space-y-6">
+        <div className="overflow-hidden border border-foreground/10 bg-muted">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={preview}
+              alt="Your fittings photo"
+              className="aspect-[3/4] w-full object-cover"
+            />
+          ) : (
+            <div className="flex aspect-[3/4] items-center justify-center text-sm text-muted-foreground">
+              No fittings photo yet
             </div>
-            {message && (
-              <Alert variant={error ? "destructive" : "default"}>
-                <AlertDescription>{message}</AlertDescription>
-              </Alert>
-            )}
-            <Button type="submit" disabled={loading || !file}>
-              {loading ? (
-                <>
-                  <Loader2 className="animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                <>
-                  <Upload />
-                  {preview && !file
-                    ? "Replace fittings photo"
-                    : "Save fittings photo"}
-                </>
-              )}
-            </Button>
-          </form>
+          )}
+        </div>
 
+        {scanLabel && (
+          <p className="text-sm text-muted-foreground">
+            Scan status:{" "}
+            <span className="font-medium text-foreground">{scanLabel}</span>
+          </p>
+        )}
+
+        <div className="border-y border-foreground/10 py-5 text-sm">
+          <p className="font-medium text-foreground">Best fittings photo</p>
+          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-muted-foreground">
+            <li>
+              Stand facing the camera, full torso visible (head to hips or full
+              body)
+            </li>
+            <li>
+              Arms slightly away from your sides so sleeves and waist are clear
+            </li>
+            <li>
+              Even lighting, plain background — avoid harsh shadows and busy
+              rooms
+            </li>
+            <li>
+              Wear simple, fitted clothes (not bulky coats or loose layers)
+            </li>
+            <li>
+              One person only — no group shots, mirrors, or heavy cropping
+            </li>
+          </ul>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="fittings">Fittings photo</Label>
+            <Input
+              id="fittings"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              required={!preview}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setFile(f);
+                if (f) setPreview(URL.createObjectURL(f));
+              }}
+              className="rounded-sm bg-card/70"
+            />
+          </div>
+          {message && (
+            <Alert variant={error ? "destructive" : "default"}>
+              <AlertDescription>{message}</AlertDescription>
+            </Alert>
+          )}
           <Button
-            variant="ghost"
-            size="sm"
-            asChild
-            className="px-0 text-muted-foreground"
+            type="submit"
+            disabled={loading || !file}
+            className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
           >
-            <Link href="/products">
-              <ArrowLeft />
-              Back to shop
-            </Link>
+            {loading ? (
+              <>
+                <Loader2 className="animate-spin" />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Upload />
+                {preview && !file
+                  ? "Replace fittings photo"
+                  : "Save fittings photo"}
+              </>
+            )}
           </Button>
-        </CardContent>
-      </Card>
+        </form>
+
+        <Link
+          href="/products"
+          className="picko-underline inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Back to shop
+        </Link>
+      </div>
     </main>
   );
 }

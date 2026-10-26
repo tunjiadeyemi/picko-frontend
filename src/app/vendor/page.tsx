@@ -49,17 +49,23 @@ export default function VendorDashboardPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-12">
+    <main className="mx-auto max-w-5xl px-4 py-12 md:px-6 md:py-16">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-4xl">
+          <p className="text-[0.7rem] font-semibold tracking-[0.22em] text-[var(--signal)] uppercase">
+            Vendor
+          </p>
+          <h1 className="font-display mt-3 text-4xl font-semibold tracking-tight md:text-5xl">
             My products
           </h1>
           <p className="mt-2 text-muted-foreground">
             Manage what customers can try on.
           </p>
         </div>
-        <Button asChild>
+        <Button
+          asChild
+          className="h-11 rounded-sm bg-[var(--signal)] font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
+        >
           <Link href="/vendor/upload">
             <Plus />
             Upload product

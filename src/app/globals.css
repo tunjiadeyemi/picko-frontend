@@ -5,38 +5,43 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f4f7f4;
-  --foreground: #14241c;
-  --card: #ffffff;
-  --card-foreground: #14241c;
-  --popover: #ffffff;
-  --popover-foreground: #14241c;
-  --primary: #14241c;
-  --primary-foreground: #f4f7f4;
-  --secondary: #e4ebe5;
-  --secondary-foreground: #14241c;
-  --muted: #e4ebe5;
-  --muted-foreground: #5a6b61;
-  --accent: #0f6b4c;
+  /* Cool mist + ink — avoid cream/terracotta and purple defaults */
+  --background: #e6e8ed;
+  --foreground: #0c0e12;
+  --card: #f3f4f7;
+  --card-foreground: #0c0e12;
+  --popover: #f7f8fa;
+  --popover-foreground: #0c0e12;
+  --primary: #0c0e12;
+  --primary-foreground: #f3f4f7;
+  --secondary: #d5d9e0;
+  --secondary-foreground: #0c0e12;
+  --muted: #d8dce4;
+  --muted-foreground: #5a6170;
+  --accent: #ff3b1f;
   --accent-foreground: #ffffff;
-  --destructive: oklch(0.55 0.2 25);
-  --border: #c9d4cc;
-  --input: #c9d4cc;
-  --ring: #0f6b4c;
-  --chart-1: #0f6b4c;
-  --chart-2: #5a6b61;
-  --chart-3: #14241c;
-  --chart-4: #c9d4cc;
-  --chart-5: #e4ebe5;
-  --radius: 0.625rem;
-  --sidebar: #f4f7f4;
-  --sidebar-foreground: #14241c;
-  --sidebar-primary: #0f6b4c;
+  --destructive: oklch(0.55 0.22 25);
+  --border: #c4cad6;
+  --input: #c4cad6;
+  --ring: #ff3b1f;
+  --chart-1: #ff3b1f;
+  --chart-2: #0c0e12;
+  --chart-3: #5a6170;
+  --chart-4: #c4cad6;
+  --chart-5: #d8dce4;
+  --radius: 0.35rem;
+  --sidebar: #e6e8ed;
+  --sidebar-foreground: #0c0e12;
+  --sidebar-primary: #ff3b1f;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e4ebe5;
-  --sidebar-accent-foreground: #14241c;
-  --sidebar-border: #c9d4cc;
-  --sidebar-ring: #0f6b4c;
+  --sidebar-accent: #d5d9e0;
+  --sidebar-accent-foreground: #0c0e12;
+  --sidebar-border: #c4cad6;
+  --sidebar-ring: #ff3b1f;
+  --ink: #0c0e12;
+  --mist: #e6e8ed;
+  --signal: #ff3b1f;
+  --paper: #f3f4f7;
 }
 
 @theme inline {
@@ -83,14 +88,109 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+@keyframes picko-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes picko-ken {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes picko-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes picko-grain {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-1%, 1%);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(ellipse 90% 60% at 10% -10%, #dfe3ea 0%, transparent 55%),
+      radial-gradient(ellipse 70% 50% at 100% 0%, #d2d7e0 0%, transparent 45%),
+      linear-gradient(180deg, #e9ebf0 0%, var(--background) 40%, #dde1e8 100%);
+    background-attachment: fixed;
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--signal) 35%, transparent);
+    color: var(--ink);
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  }
+  .picko-rise {
+    animation: picko-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .picko-rise-delay-1 {
+    animation: picko-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+  }
+  .picko-rise-delay-2 {
+    animation: picko-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+  }
+  .picko-rise-delay-3 {
+    animation: picko-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
+  }
+  .picko-ken {
+    animation: picko-ken 12s ease-out both;
+  }
+  .picko-fade {
+    animation: picko-fade 1s ease both;
+  }
+  .picko-grain {
+    position: relative;
+  }
+  .picko-grain::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    opacity: 0.09;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: picko-grain 8s steps(2) infinite;
+  }
+  .picko-underline {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    background-size: 0% 1.5px;
+    transition: background-size 0.35s ease;
+  }
+  .picko-underline:hover {
+    background-size: 100% 1.5px;
   }
 }

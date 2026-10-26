@@ -10,14 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-
 const MAX_BYTES = 8_000_000;
 
 export default function VendorUploadPage() {
@@ -123,76 +115,85 @@ export default function VendorUploadPage() {
   }
 
   return (
-    <main className="mx-auto max-w-lg px-4 py-12">
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-[family-name:var(--font-display)] text-3xl">
-            Upload product
-          </CardTitle>
-          <CardDescription>
-            Images upload to secure storage and are validated (type/size, max
-            8MB) before appearing in the shop.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="title">Title</Label>
-              <Input
-                id="title"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="price">Price (USD)</Label>
-              <Input
-                id="price"
-                required
-                type="number"
-                min="0"
-                step="0.01"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </div>
-            <ProductTypeSelect
-              value={productType}
-              onChange={setProductType}
-              required
-            />
-            <div className="space-y-2">
-              <Label htmlFor="image">Product image</Label>
-              <Input
-                id="image"
-                required
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
-            {message && (
-              <Alert variant="destructive">
-                <AlertDescription>{message}</AlertDescription>
-              </Alert>
-            )}
-            <Button type="submit" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="animate-spin" />
-                  Uploading…
-                </>
-              ) : (
-                <>
-                  <Upload />
-                  Publish product
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+    <main className="mx-auto max-w-lg px-4 py-12 md:py-16">
+      <header className="picko-rise">
+        <p className="text-[0.7rem] font-semibold tracking-[0.22em] text-[var(--signal)] uppercase">
+          Vendor
+        </p>
+        <h1 className="font-display mt-3 text-4xl font-semibold tracking-tight">
+          Upload product
+        </h1>
+        <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+          Images upload to secure storage and are validated (type/size, max
+          8MB) before appearing in the shop.
+        </p>
+      </header>
+      <form
+        onSubmit={onSubmit}
+        className="picko-rise-delay-1 mt-10 space-y-5 border-t border-foreground/10 pt-8"
+      >
+        <div className="space-y-2">
+          <Label htmlFor="title">Title</Label>
+          <Input
+            id="title"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="h-11 rounded-sm bg-card/70"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="price">Price (USD)</Label>
+          <Input
+            id="price"
+            required
+            type="number"
+            min="0"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            className="h-11 rounded-sm bg-card/70"
+          />
+        </div>
+        <ProductTypeSelect
+          value={productType}
+          onChange={setProductType}
+          required
+        />
+        <div className="space-y-2">
+          <Label htmlFor="image">Product image</Label>
+          <Input
+            id="image"
+            required
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="rounded-sm bg-card/70"
+          />
+        </div>
+        {message && (
+          <Alert variant="destructive">
+            <AlertDescription>{message}</AlertDescription>
+          </Alert>
+        )}
+        <Button
+          type="submit"
+          disabled={loading}
+          className="h-11 rounded-sm bg-[var(--signal)] font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="animate-spin" />
+              Uploading…
+            </>
+          ) : (
+            <>
+              <Upload />
+              Publish product
+            </>
+          )}
+        </Button>
+      </form>
     </main>
   );
 }

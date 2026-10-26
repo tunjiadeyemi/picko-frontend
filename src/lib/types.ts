@@ -45,7 +45,10 @@ export type TryOnResult = {
 
 export type ResolveResult = {
   source: "product" | "instagram" | "twitter" | "image" | "unknown";
+  /** Selected / primary slide */
   imageUrl: string;
+  /** All slides when the post is a carousel (or multi-photo tweet) */
+  images?: string[];
   title: string | null;
   pageUrl: string;
   warnings: string[];

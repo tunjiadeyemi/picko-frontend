@@ -2,12 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Camera, LogOut, Package, Plus, Sparkles, Store } from "lucide-react";
 import { api, clearToken, getToken } from "@/lib/api";
 import type { Profile } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 
 export function Nav() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -39,65 +36,59 @@ export function Nav() {
   const fittingsReady =
     !!profile?.fittingsObjectKey && profile.fittingsScanStatus === "clean";
 
+  const linkClass =
+    "picko-underline text-[0.8rem] font-medium tracking-[0.04em] uppercase text-foreground/75 hover:text-foreground";
+
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_82%,transparent)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 md:px-6">
         <Link
           href="/"
-          className="font-[family-name:var(--font-display)] text-2xl tracking-tight"
+          className="font-display text-xl font-semibold tracking-tight md:text-2xl"
         >
           Picko
         </Link>
-        <nav className="flex flex-wrap items-center gap-1">
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/products">
-              <Store />
-              Shop
-            </Link>
-          </Button>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/inspo">
-              <Sparkles />
-              Inspo
-            </Link>
-          </Button>
+        <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 md:gap-x-6">
+          <Link href="/products" className={linkClass}>
+            Shop
+          </Link>
+          <Link href="/inspo" className={linkClass}>
+            Inspo
+          </Link>
           {role === "vendor" && (
             <>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/vendor">
-                  <Package />
-                  My products
-                </Link>
-              </Button>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/vendor/upload">
-                  <Plus />
-                  Upload
-                </Link>
-              </Button>
+              <Link href="/vendor" className={linkClass}>
+                My products
+              </Link>
+              <Link href="/vendor/upload" className={linkClass}>
+                Upload
+              </Link>
             </>
           )}
           {role === "customer" && (
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/settings">
-                <Camera />
-                Settings
-                {!fittingsReady && (
-                  <Badge variant="secondary" className="ml-1">
-                    add photo
-                  </Badge>
-                )}
-              </Link>
-            </Button>
+            <Link href="/settings" className={linkClass}>
+              Settings
+              {!fittingsReady && (
+                <span className="ml-1.5 text-[0.65rem] tracking-wider text-[var(--signal)]">
+                  · photo
+                </span>
+              )}
+            </Link>
           )}
-          <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
           {!loaded ? null : profile ? (
-            <Button type="button" variant="ghost" size="sm" onClick={signOut}>
-              <LogOut />
+            <button
+              type="button"
+              onClick={signOut}
+              className={linkClass}
+            >
               Sign out
-            </Button>
+            </button>
           ) : (
-            <Button size="sm" asChild>
+            <Button
+              size="sm"
+              asChild
+              className="h-8 rounded-sm bg-[var(--signal)] px-3 text-[0.75rem] font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
+            >
               <Link href="/login">Sign in</Link>
             </Button>
           )}

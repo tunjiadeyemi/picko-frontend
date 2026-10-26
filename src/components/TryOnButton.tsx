@@ -7,16 +7,13 @@ import { api, ApiError, getToken } from "@/lib/api";
 import type { Profile, TryOnResult } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 
 type Props = {
   productId: string;
 };
+
+const signalBtn =
+  "h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]";
 
 export function TryOnButton({ productId }: Props) {
   const [loading, setLoading] = useState(false);
@@ -52,7 +49,7 @@ export function TryOnButton({ productId }: Props) {
 
   if (checking) {
     return (
-      <Button size="lg" disabled>
+      <Button size="lg" disabled className="h-11 rounded-sm">
         <Loader2 className="animate-spin" />
         Checking…
       </Button>
@@ -61,7 +58,7 @@ export function TryOnButton({ productId }: Props) {
 
   if (!signedIn) {
     return (
-      <Button asChild size="lg">
+      <Button asChild size="lg" className={signalBtn}>
         <Link href={`/login?next=/products/${productId}`}>Sign in to try on</Link>
       </Button>
     );
@@ -70,12 +67,7 @@ export function TryOnButton({ productId }: Props) {
   if (!hasFittings) {
     return (
       <div className="space-y-2">
-        <Button
-          asChild
-          size="lg"
-          variant="secondary"
-          className="bg-accent text-accent-foreground hover:bg-accent/90"
-        >
+        <Button asChild size="lg" className={signalBtn}>
           <Link href="/settings">
             <Camera />
             {fittingsPending
@@ -115,7 +107,13 @@ export function TryOnButton({ productId }: Props) {
 
   return (
     <div className="space-y-4">
-      <Button type="button" size="lg" onClick={runTryOn} disabled={loading}>
+      <Button
+        type="button"
+        size="lg"
+        onClick={runTryOn}
+        disabled={loading}
+        className={signalBtn}
+      >
         {loading ? (
           <>
             <Loader2 className="animate-spin" />
@@ -140,19 +138,17 @@ export function TryOnButton({ productId }: Props) {
         </Alert>
       )}
       {resultUrl && (
-        <Card className="max-w-md overflow-hidden py-0">
-          <CardContent className="p-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={resultUrl}
-              alt="Try-on result"
-              className="w-full object-cover"
-            />
-          </CardContent>
-          <CardHeader className="py-3">
-            <CardDescription>Your fittings photo + this product</CardDescription>
-          </CardHeader>
-        </Card>
+        <div className="max-w-md overflow-hidden border border-foreground/10 bg-muted">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={resultUrl}
+            alt="Try-on result"
+            className="w-full object-cover"
+          />
+          <p className="px-3 py-2.5 text-sm text-muted-foreground">
+            Your fittings photo + this product
+          </p>
+        </div>
       )}
     </div>
   );

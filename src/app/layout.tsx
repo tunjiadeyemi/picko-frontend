@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import { Geist, Syne } from "next/font/google";
+import { DM_Sans, Unbounded } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
-const geist = Geist({
+const sans = DM_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
 });
 
-const display = Syne({
+const display = Unbounded({
   variable: "--font-display",
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: ["500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={cn("h-full antialiased font-sans", geist.variable, display.variable)}
+      className={cn("h-full antialiased font-sans", sans.variable, display.variable)}
     >
       <body className="flex min-h-full flex-col">
         <Nav />

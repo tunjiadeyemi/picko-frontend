@@ -5,7 +5,6 @@ import { apiServer } from "@/lib/api";
 import { getProductType, supportsTryOn } from "@/lib/product-types";
 import type { Product } from "@/lib/types";
 import { TryOnButton } from "@/components/TryOnButton";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 function formatPrice(cents: number, currency: string) {
@@ -33,8 +32,8 @@ export default async function ProductDetailPage({
   const canTryOn = supportsTryOn(product.productType);
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-2">
-      <div className="overflow-hidden rounded-xl bg-muted">
+    <main className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:px-6 md:py-16 lg:grid-cols-2 lg:gap-16">
+      <div className="picko-fade overflow-hidden bg-muted">
         {product.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -48,30 +47,35 @@ export default async function ProductDetailPage({
           </div>
         )}
       </div>
-      <div className="flex flex-col justify-center">
-        <Badge variant="secondary" className="w-fit uppercase tracking-wide">
+      <div className="picko-rise flex flex-col justify-center">
+        <p className="text-[0.7rem] font-semibold tracking-[0.2em] text-[var(--signal)] uppercase">
           {typeLabel}
-        </Badge>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-5xl">
+        </p>
+        <h1 className="font-display mt-3 text-4xl font-semibold tracking-tight md:text-5xl lg:text-6xl">
           {product.title}
         </h1>
-        <p className="mt-4 text-xl">
+        <p className="mt-5 text-xl font-medium tabular-nums">
           {formatPrice(product.priceCents, product.currency)}
         </p>
         {canTryOn ? (
-          <p className="mt-6 max-w-md text-muted-foreground">
+          <p className="mt-6 max-w-md text-muted-foreground leading-relaxed">
             Try it on using the fittings photo saved in your settings. No selfie
             upload on this page.
           </p>
         ) : (
-          <p className="mt-6 max-w-md text-muted-foreground">
+          <p className="mt-6 max-w-md text-muted-foreground leading-relaxed">
             Virtual try-on is only available for clothing (tops, bottoms,
             dresses) — not bags, shoes, or accessories.
           </p>
         )}
-        <div className="mt-8 flex flex-wrap gap-3">
+        <div className="mt-10 flex flex-wrap gap-3">
           {canTryOn && <TryOnButton productId={product.id} />}
-          <Button variant="outline" size="lg" asChild>
+          <Button
+            variant="outline"
+            size="lg"
+            asChild
+            className="h-11 rounded-sm border-foreground/20 bg-transparent"
+          >
             <Link href="/products">
               <ArrowLeft />
               Back to shop
