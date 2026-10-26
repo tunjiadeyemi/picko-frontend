@@ -64,6 +64,26 @@ export default function InspoPage() {
 
   const canBuild = refs.length > 0;
 
+  function pinImageToBoard(imageUrl: string, label?: string) {
+    setBoard((prev) => {
+      if (!prev) return prev;
+      const layout = [...(prev.layout ?? [])];
+      const z = layout.reduce((m, i) => Math.max(m, i.z), 0) + 1;
+      layout.push({
+        id: crypto.randomUUID(),
+        type: "image",
+        x: 28,
+        y: 22,
+        w: 28,
+        h: 34,
+        z,
+        imageUrl,
+        label: label || "Pinned",
+      });
+      return { ...prev, layout };
+    });
+  }
+
   async function resolveUrl(raw: string) {
     const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
       method: "POST",
@@ -351,14 +371,33 @@ export default function InspoPage() {
               );
             })}
           </div>
-          <Button
-            type="button"
-            onClick={confirmPendingSlide}
-            className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
-          >
-            <Plus />
-            Add this slide
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={confirmPendingSlide}
+              className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
+            >
+              <Plus />
+              Add this slide
+            </Button>
+            {board && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-sm"
+                onClick={() => {
+                  if (!pendingSlides) return;
+                  pinImageToBoard(
+                    pendingSlides.selected,
+                    pendingSlides.resolve.title || "Carousel pin",
+                  );
+                }}
+              >
+                <Plus />
+                Pin slide to board
+              </Button>
+            )}
+          </div>
         </section>
       )}
 
@@ -412,16 +451,52 @@ export default function InspoPage() {
                     <Link2 className="size-3" />
                     {r.source}
                   </p>
-                  <button
-                    type="button"
-                    className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() =>
-                      setRefs((prev) => prev.filter((x) => x.id !== r.id))
-                    }
-                  >
-                    <Trash2 className="size-3" />
-                    Remove
-                  </button>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() =>
+                        setRefs((prev) => prev.filter((x) => x.id !== r.id))
+                      }
+                    >
+                      <Trash2 className="size-3" />
+                      Remove
+                    </button>
+                    {board && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-xs text-[var(--signal)] hover:underline"
+                        onClick={() =>
+                          pinImageToBoard(r.selected, r.title || "Reference")
+                        }
+                      >
+                        <Plus className="size-3" />
+                        Pin to board
+                      </button>
+                    )}
+                  </div>
+                  {board && r.slides.length > 1 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {r.slides.map((s, i) => (
+                        <button
+                          key={`${r.id}-slide-${i}`}
+                          type="button"
+                          title={`Pin slide ${i + 1}`}
+                          onClick={() =>
+                            pinImageToBoard(s, `${r.title || "Ref"} · ${i + 1}`)
+                          }
+                          className="size-8 overflow-hidden border border-foreground/15 hover:border-[var(--signal)]"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={mediaDisplayUrl(s)}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </li>
             ))}

@@ -66,6 +66,8 @@ export type ShopMatch = {
   imageUrl: string | null;
 };
 
+export type OutfitZone = "top" | "bottom" | "shoes" | "bag";
+
 /** Freeform editor item — positions are % of the board (0–100). */
 export type MoodboardLayoutItem = {
   id: string;
@@ -76,6 +78,8 @@ export type MoodboardLayoutItem = {
   h: number;
   z: number;
   imageUrl?: string;
+  /** Pre-crop / pre-BG-remove source for before/after */
+  originalImageUrl?: string;
   text?: string;
   label?: string;
   color?: string;
@@ -88,6 +92,10 @@ export type MoodboardLayoutItem = {
   icon?: string;
   /** CSS font-family for text items */
   fontFamily?: string;
+  /** Mirror image horizontally */
+  flipX?: boolean;
+  /** Outfit zone tag */
+  zone?: OutfitZone;
 };
 
 export type MoodboardResult = {
@@ -108,6 +116,8 @@ export type MoodboardResult = {
   }>;
   tryOnHint: string;
   shareSlug?: string;
+  /** Secret for ?k= edit links on shared boards */
+  editKey?: string;
   /** Editable freeform layout; if missing, editor seeds from tiles */
   layout?: MoodboardLayoutItem[];
 };

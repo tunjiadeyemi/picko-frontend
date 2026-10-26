@@ -10,12 +10,18 @@ import {
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Check,
   Copy,
+  CopyPlus,
   Crop,
   Download,
+  FlipHorizontal2,
+  Grid3x3,
+  ImageDown,
   ImagePlus,
+  Layers2,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -26,6 +32,7 @@ import {
   Type,
   Wand2,
 } from "lucide-react";
+import { toPng } from "html-to-image";
 import { api, mediaDisplayUrl } from "@/lib/api";
 import {
   EXTRA_COLORS,
@@ -33,10 +40,16 @@ import {
   MOODBOARD_FONTS,
 } from "@/lib/moodboard-icons";
 import { layoutFromTiles } from "@/lib/moodboard-layout";
+import {
+  AESTHETIC_PRESETS,
+  OUTFIT_ZONES,
+  applyAestheticPreset,
+} from "@/lib/moodboard-presets";
 import type {
   MoodboardLayoutItem,
   MoodboardResult,
   SavedMoodboard,
+  ShopMatch,
 } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,6 +57,7 @@ import {
   CropImageDialog,
   type CropRect,
 } from "@/components/CropImageDialog";
+import { InspoTryOnButton } from "@/components/InspoTryOnButton";
 
 type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -70,9 +84,15 @@ const MIN_H = 3;
 const NAV_OFFSET = 56; // top-14
 const EMOJI_W = 10;
 const EMOJI_H = 8;
+const SNAP = 5;
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
+}
+
+function snapPct(n: number, on: boolean) {
+  if (!on) return n;
+  return Math.round(n / SNAP) * SNAP;
 }
 
 function hitEdge(
@@ -195,14 +215,20 @@ export function EditableMoodboard({
   const [utilsVisible, setUtilsVisible] = useState(true);
   const [saving, setSaving] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
+  const [removingBgStatus, setRemovingBgStatus] = useState("");
   const [cropping, setCropping] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
+  const [snapOn, setSnapOn] = useState(true);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [exporting, setExporting] = useState<"feed" | "story" | null>(null);
+  const [editKey, setEditKey] = useState<string | null>(board.editKey ?? null);
   const [shareUrl, setShareUrl] = useState<string | null>(
     board.shareSlug
       ? `${typeof window !== "undefined" ? window.location.origin : ""}/inspo/b/${board.shareSlug}`
       : null,
   );
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"view" | "edit" | false>(false);
   const [error, setError] = useState<string | null>(null);
 
   const selected = useMemo(
@@ -220,8 +246,20 @@ export function EditableMoodboard({
     setSelectedId(null);
     setPendingEmoji(null);
     setCropOpen(false);
+    setEditKey(board.editKey ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.imageUrl, board.aesthetic, board.shareSlug]);
+
+  /** Merge pins added from the parent (carousel / refs) without clobbering local edits. */
+  useEffect(() => {
+    if (!board.layout?.length) return;
+    setItems((prev) => {
+      const ids = new Set(prev.map((i) => i.id));
+      const extras = board.layout!.filter((i) => !ids.has(i.id));
+      if (!extras.length) return prev;
+      return [...prev, ...extras.map((i) => ({ ...i }))];
+    });
+  }, [board.layout]);
 
   useEffect(() => {
     if (board.shareSlug) {
@@ -493,28 +531,80 @@ export function EditableMoodboard({
       setError("Select a picture first, then remove its background");
       return;
     }
-    setRemovingBg(true);
-    setError(null);
-    setCropOpen(false);
+    const itemId = selected.id;
+    const sourceUrl = selected.imageUrl;
+
+    // Force the loading UI to paint before the heavy WASM work starts.
+    flushSync(() => {
+      setRemovingBg(true);
+      setRemovingBgStatus("Preparing…");
+      setError(null);
+      setCropOpen(false);
+    });
+    await new Promise<void>((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => r())),
+    );
+
+    const started = Date.now();
+    const tick = window.setInterval(() => {
+      const s = Math.round((Date.now() - started) / 1000);
+      setRemovingBgStatus((prev) => {
+        if (prev.startsWith("Downloading") || prev.startsWith("Preparing")) {
+          return prev;
+        }
+        return `Cutting… ${s}s (page may pause briefly)`;
+      });
+    }, 500);
+
     try {
+      setRemovingBgStatus("Loading model…");
       const { removeBackground: cutout } = await import(
         "@imgly/background-removal"
       );
-      const src = mediaDisplayUrl(selected.imageUrl);
-      const blob = await cutout(src);
+      const src = mediaDisplayUrl(sourceUrl);
+      setRemovingBgStatus("Cutting… (page may pause briefly)");
+      const onProgress = (key: string, current: number, total: number) => {
+        const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+        setRemovingBgStatus(`Downloading ${key}… ${pct}%`);
+      };
+      let blob: Blob;
+      try {
+        blob = await cutout(src, {
+          proxyToWorker: true,
+          device: "gpu",
+          model: "isnet_fp16",
+          progress: onProgress,
+        });
+      } catch {
+        setRemovingBgStatus("Retrying on CPU…");
+        blob = await cutout(src, {
+          proxyToWorker: true,
+          device: "cpu",
+          model: "isnet_fp16",
+          progress: onProgress,
+        });
+      }
+      setRemovingBgStatus("Finishing…");
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
         reader.onerror = () => reject(new Error("Could not read cutout"));
         reader.readAsDataURL(blob);
       });
-      persist(
-        items.map((i) =>
-          i.id === selected.id
-            ? { ...i, imageUrl: dataUrl, label: i.label || "Cutout" }
+      setItems((prev) => {
+        const next = prev.map((i) =>
+          i.id === itemId
+            ? {
+                ...i,
+                originalImageUrl: i.originalImageUrl || i.imageUrl,
+                imageUrl: dataUrl,
+                label: i.label || "Cutout",
+              }
             : i,
-        ),
-      );
+        );
+        onBoardUpdate?.({ ...board, layout: next });
+        return next;
+      });
     } catch (err) {
       setError(
         err instanceof Error
@@ -522,7 +612,9 @@ export function EditableMoodboard({
           : "Background removal failed — try again on a clear subject photo",
       );
     } finally {
+      window.clearInterval(tick);
       setRemovingBg(false);
+      setRemovingBgStatus("");
     }
   }
 
@@ -554,6 +646,7 @@ export function EditableMoodboard({
           i.id === selected.id
             ? {
                 ...i,
+                originalImageUrl: i.originalImageUrl || i.imageUrl,
                 imageUrl: dataUrl,
                 label: i.label || "Cropped",
                 x: nextX,
@@ -583,6 +676,134 @@ export function EditableMoodboard({
     if (!selectedId) return;
     const top = maxZ(items) + 1;
     persist(items.map((i) => (i.id === selectedId ? { ...i, z: top } : i)));
+  }
+
+  function duplicateSelected() {
+    if (!selected) return;
+    const id = crypto.randomUUID();
+    const clone: MoodboardLayoutItem = {
+      ...selected,
+      id,
+      x: clamp(selected.x + 4, 0, 100 - selected.w),
+      y: clamp(selected.y + 4, 0, 100 - selected.h),
+      z: maxZ(items) + 1,
+    };
+    persist([...items, clone]);
+    setSelectedId(id);
+  }
+
+  function flipSelected() {
+    if (!selected || (selected.type !== "image" && selected.type !== "icon"))
+      return;
+    persist(
+      items.map((i) =>
+        i.id === selected.id ? { ...i, flipX: !i.flipX } : i,
+      ),
+    );
+  }
+
+  function addOutfitZones() {
+    const existing = new Set(items.map((i) => i.zone).filter(Boolean));
+    const additions: MoodboardLayoutItem[] = [];
+    for (const zone of OUTFIT_ZONES) {
+      if (!zone.id || existing.has(zone.id)) continue;
+      additions.push({
+        id: crypto.randomUUID(),
+        type: "frame",
+        x: zone.x,
+        y: zone.y,
+        w: zone.w,
+        h: zone.h,
+        z: 1, // keep under content
+        bg: "transparent",
+        color: "transparent",
+        label: zone.label,
+        zone: zone.id,
+      });
+    }
+    if (!additions.length) return;
+    persist([...items, ...additions]);
+  }
+
+  function runPreset(presetId: string) {
+    const { board: nextBoard, items: nextItems } = applyAestheticPreset(
+      board,
+      items,
+      presetId,
+    );
+    setItems(nextItems);
+    onBoardUpdate?.(nextBoard);
+    setPresetsOpen(false);
+  }
+
+  function pinImage(imageUrl: string, label?: string) {
+    const z = maxZ(items) + 1;
+    const id = crypto.randomUUID();
+    persist([
+      ...items,
+      {
+        id,
+        type: "image",
+        x: snapPct(28, snapOn),
+        y: snapPct(22, snapOn),
+        w: 28,
+        h: 34,
+        z,
+        imageUrl,
+        label: label || "Pinned",
+      },
+    ]);
+    setSelectedId(id);
+  }
+
+  function pinShopMatch(m: ShopMatch) {
+    if (!m.imageUrl) return;
+    pinImage(m.imageUrl, m.title);
+  }
+
+  async function exportPng(kind: "feed" | "story") {
+    if (!boardRef.current) return;
+    setExporting(kind);
+    setError(null);
+    try {
+      const el = boardRef.current;
+      const targetW = 1080;
+      const targetH = kind === "story" ? 1920 : 1350;
+      const dataUrl = await toPng(el, {
+        cacheBust: true,
+        pixelRatio: Math.max(2, targetW / Math.max(el.clientWidth, 1)),
+        backgroundColor: "#e6e8ed",
+      });
+      const img = new Image();
+      img.src = dataUrl;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Export failed");
+      ctx.fillStyle = "#e6e8ed";
+      ctx.fillRect(0, 0, targetW, targetH);
+      const scale = Math.min(targetW / img.width, targetH / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `picko-${kind}-${board.aesthetic}.png`;
+      a.click();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  function ensureEditKey() {
+    if (editKey) return editKey;
+    const key = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    setEditKey(key);
+    return key;
   }
 
   function onBoardPointerDown(e: ReactPointerEvent) {
@@ -683,8 +904,8 @@ export function EditableMoodboard({
         if (dragRef.current?.kind === "move") {
           return {
             ...it,
-            x: clamp(orig.x + dx, 0, 100 - it.w),
-            y: clamp(orig.y + dy, 0, 100 - it.h),
+            x: snapPct(clamp(orig.x + dx, 0, 100 - it.w), snapOn),
+            y: snapPct(clamp(orig.y + dy, 0, 100 - it.h), snapOn),
           };
         }
         if (dragRef.current?.kind === "resize") {
@@ -705,7 +926,13 @@ export function EditableMoodboard({
             y = orig.y + orig.h - nextH;
             h = nextH;
           }
-          return { ...it, x, y, w, h };
+          return {
+            ...it,
+            x: snapPct(x, snapOn),
+            y: snapPct(y, snapOn),
+            w: Math.max(MIN_W, snapPct(w, snapOn)),
+            h: Math.max(MIN_H, snapPct(h, snapOn)),
+          };
         }
         return it;
       }),
@@ -734,7 +961,8 @@ export function EditableMoodboard({
     setSaving(true);
     setError(null);
     try {
-      const payload = { ...board, layout: items };
+      const key = ensureEditKey();
+      const payload = { ...board, layout: items, editKey: key };
       const saved = await api<SavedMoodboard>("/inspo/moodboards", {
         method: "POST",
         body: { payload },
@@ -742,7 +970,7 @@ export function EditableMoodboard({
       });
       const url = `${window.location.origin}${saved.sharePath}`;
       setShareUrl(url);
-      onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug });
+      onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug, editKey: key });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -750,30 +978,44 @@ export function EditableMoodboard({
     }
   }
 
-  async function copyShare() {
-    let url = shareUrl;
-    if (!url) {
-      setSaving(true);
-      try {
-        const payload = { ...board, layout: items };
-        const saved = await api<SavedMoodboard>("/inspo/moodboards", {
-          method: "POST",
-          body: { payload },
-          auth: false,
-        });
-        url = `${window.location.origin}${saved.sharePath}`;
-        setShareUrl(url);
-        onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Save failed");
-        return;
-      } finally {
-        setSaving(false);
-      }
+  async function ensureSaved(): Promise<{
+    viewUrl: string;
+    editUrl: string;
+  } | null> {
+    const key = ensureEditKey();
+    if (shareUrl && board.shareSlug) {
+      return {
+        viewUrl: shareUrl,
+        editUrl: `${shareUrl}?k=${key}`,
+      };
     }
-    if (!url) return;
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
+    setSaving(true);
+    try {
+      const payload = { ...board, layout: items, editKey: key };
+      const saved = await api<SavedMoodboard>("/inspo/moodboards", {
+        method: "POST",
+        body: { payload },
+        auth: false,
+      });
+      const viewUrl = `${window.location.origin}${saved.sharePath}`;
+      setShareUrl(viewUrl);
+      onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug, editKey: key });
+      return { viewUrl, editUrl: `${viewUrl}?k=${key}` };
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed");
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function copyShare(kind: "view" | "edit" = "view") {
+    const urls = await ensureSaved();
+    if (!urls) return;
+    await navigator.clipboard.writeText(
+      kind === "edit" ? urls.editUrl : urls.viewUrl,
+    );
+    setCopied(kind);
     setTimeout(() => setCopied(false), 1500);
   }
 
@@ -818,10 +1060,20 @@ export function EditableMoodboard({
             type="button"
             variant="outline"
             className="h-9 rounded-sm"
-            onClick={copyShare}
+            onClick={() => copyShare("view")}
           >
-            {copied ? <Check /> : <Copy />}
-            {copied ? "Copied" : "Copy link"}
+            {copied === "view" ? <Check /> : <Copy />}
+            {copied === "view" ? "Copied" : "Copy link"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 rounded-sm"
+            onClick={() => exportPng("feed")}
+            disabled={!!exporting}
+          >
+            <ImageDown />
+            Feed PNG
           </Button>
           <Button
             type="button"
@@ -830,7 +1082,7 @@ export function EditableMoodboard({
             onClick={exportJson}
           >
             <Download />
-            Export
+            JSON
           </Button>
         </div>
       )}
@@ -945,6 +1197,55 @@ export function EditableMoodboard({
                 type="button"
                 variant="outline"
                 className="h-9 rounded-sm"
+                onClick={duplicateSelected}
+                disabled={!selectedId}
+              >
+                <CopyPlus />
+                Duplicate
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
+                onClick={flipSelected}
+                disabled={
+                  selected?.type !== "image" && selected?.type !== "icon"
+                }
+              >
+                <FlipHorizontal2 />
+                Flip
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={`h-9 rounded-sm ${snapOn ? "border-[var(--signal)]" : ""}`}
+                onClick={() => setSnapOn((v) => !v)}
+                title="Snap to grid"
+              >
+                <Grid3x3 />
+                Snap
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
+                onClick={addOutfitZones}
+              >
+                <Layers2 />
+                Zones
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={`h-9 rounded-sm ${presetsOpen ? "border-[var(--signal)]" : ""}`}
+                onClick={() => setPresetsOpen((v) => !v)}
+              >
+                Presets
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
                 onClick={removeSelected}
                 disabled={!selectedId}
               >
@@ -965,17 +1266,32 @@ export function EditableMoodboard({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 rounded-sm"
+                className="h-9 min-w-[7.5rem] rounded-sm"
                 onClick={removeBackground}
                 disabled={
                   removingBg ||
                   selected?.type !== "image" ||
                   !selected.imageUrl
                 }
-                title="Select a picture first"
+                title="Select a picture first — first run downloads a model"
+                aria-busy={removingBg}
               >
-                {removingBg ? <Loader2 className="animate-spin" /> : <Wand2 />}
-                {removingBg ? "Cutting…" : "Remove BG"}
+                {removingBg ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Wand2 />
+                )}
+                {removingBg ? removingBgStatus || "Working…" : "Remove BG"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={`h-9 rounded-sm ${showOriginal ? "border-[var(--signal)]" : ""}`}
+                onClick={() => setShowOriginal((v) => !v)}
+                disabled={!selected?.originalImageUrl}
+                title="Toggle original before crop / BG remove"
+              >
+                Before/after
               </Button>
               <span className="mx-1 hidden h-5 w-px bg-foreground/15 sm:block" />
               <Button
@@ -992,10 +1308,19 @@ export function EditableMoodboard({
                 type="button"
                 variant="outline"
                 className="h-9 rounded-sm"
-                onClick={copyShare}
+                onClick={() => copyShare("view")}
               >
-                {copied ? <Check /> : <Copy />}
-                {copied ? "Copied" : "Copy"}
+                {copied === "view" ? <Check /> : <Copy />}
+                {copied === "view" ? "Copied" : "View link"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
+                onClick={() => copyShare("edit")}
+              >
+                {copied === "edit" ? <Check /> : <Copy />}
+                {copied === "edit" ? "Copied" : "Edit link"}
               </Button>
               <Button
                 type="button"
@@ -1004,9 +1329,48 @@ export function EditableMoodboard({
                 onClick={exportJson}
               >
                 <Download />
-                Export
+                JSON
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
+                onClick={() => exportPng("feed")}
+                disabled={!!exporting}
+              >
+                {exporting === "feed" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <ImageDown />
+                )}
+                Feed PNG
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-sm"
+                onClick={() => exportPng("story")}
+                disabled={!!exporting}
+              >
+                {exporting === "story" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <ImageDown />
+                )}
+                Story PNG
               </Button>
             </div>
+
+            {board.tryOnSupported &&
+              selected?.type === "image" &&
+              selected.imageUrl && (
+                <div className="mt-3 border-t border-foreground/10 pt-3">
+                  <InspoTryOnButton
+                    imageUrl={selected.imageUrl}
+                    category={board.garmentCategory}
+                  />
+                </div>
+              )}
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
@@ -1050,6 +1414,48 @@ export function EditableMoodboard({
                 />
               </label>
             </div>
+
+            {presetsOpen && (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-foreground/10 pt-3">
+                <span className="w-full text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  Aesthetic presets
+                </span>
+                {AESTHETIC_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => runPreset(p.id)}
+                    className="h-8 border border-foreground/15 px-2.5 text-sm hover:border-foreground/40"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {board.references?.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-foreground/10 pt-3">
+                <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  Pin from refs
+                </span>
+                {board.references.map((r, i) => (
+                  <button
+                    key={`${r.imageUrl}-${i}`}
+                    type="button"
+                    title={r.title || "Pin to board"}
+                    onClick={() => pinImage(r.imageUrl, r.title || "Reference")}
+                    className="size-10 overflow-hidden border border-foreground/15 hover:border-foreground/40"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={mediaDisplayUrl(r.imageUrl)}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
 
             {emojisOpen && (
               <div className="mt-3 flex flex-wrap gap-2 border-t border-foreground/10 pt-3">
@@ -1137,6 +1543,21 @@ export function EditableMoodboard({
                 pendingEmoji ? "cursor-crosshair" : ""
               }`}
               onPointerDown={onBoardPointerDown}
+              onDragOver={(e) => {
+                if (!editable) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+              }}
+              onDrop={(e) => {
+                if (!editable) return;
+                e.preventDefault();
+                const url =
+                  e.dataTransfer.getData("text/uri-list") ||
+                  e.dataTransfer.getData("text/plain");
+                if (url && /^https?:|^data:|^\/inspo\//.test(url.trim())) {
+                  pinImage(url.trim(), "Dropped");
+                }
+              }}
             >
               {sorted.map((item) => {
                 const isSelected = selectedId === item.id;
@@ -1177,7 +1598,9 @@ export function EditableMoodboard({
                           : "default",
                       background:
                         item.type === "frame"
-                          ? item.bg || item.color || "#F3F4F7"
+                          ? item.zone
+                            ? "transparent"
+                            : item.bg || item.color || "#F3F4F7"
                           : item.type === "swatch"
                             ? item.color
                             : item.type === "text"
@@ -1187,6 +1610,10 @@ export function EditableMoodboard({
                                   item.type === "icon"
                                 ? "transparent"
                                 : undefined,
+                      border:
+                        item.type === "frame" && item.zone
+                          ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
+                          : undefined,
                     }}
                     onPointerDown={(e) => onItemPointerDown(e, item)}
                     onPointerMove={(e) => onItemPointerMove(e, item)}
@@ -1196,11 +1623,25 @@ export function EditableMoodboard({
                     {item.type === "image" && item.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={mediaDisplayUrl(item.imageUrl)}
+                        src={mediaDisplayUrl(
+                          showOriginal &&
+                            isSelected &&
+                            item.originalImageUrl
+                            ? item.originalImageUrl
+                            : item.imageUrl,
+                        )}
                         alt={item.label || ""}
                         className="pointer-events-none h-full w-full object-cover"
+                        style={{
+                          transform: item.flipX ? "scaleX(-1)" : undefined,
+                        }}
                         draggable={false}
                       />
+                    )}
+                    {item.type === "frame" && item.zone && item.label && (
+                      <p className="pointer-events-none absolute left-2 top-2 rounded-[2px] bg-[color-mix(in_srgb,var(--mist)_88%,transparent)] px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-[0.14em] text-foreground/55 uppercase">
+                        {item.label}
+                      </p>
                     )}
                     {item.type === "swatch" && (
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-2 py-1 text-[0.65rem] text-white">
@@ -1289,6 +1730,9 @@ export function EditableMoodboard({
                         src={mediaDisplayUrl(iconSrc)}
                         alt={item.label || "icon"}
                         className="pointer-events-none h-full w-full object-contain p-[8%]"
+                        style={{
+                          transform: item.flipX ? "scaleX(-1)" : undefined,
+                        }}
                         draggable={false}
                       />
                     )}
@@ -1318,35 +1762,57 @@ export function EditableMoodboard({
             Shop matches
           </h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            Pieces in your catalog that fit this vibe.
+            Pieces in your catalog — open the product or add them to the board.
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {board.shopMatches.map((m) => (
-              <Link
+              <div
                 key={m.id}
-                href={`/products/${m.id}`}
-                className="group block overflow-hidden border border-foreground/10 transition hover:border-foreground/30"
+                className="group overflow-hidden border border-foreground/10 transition hover:border-foreground/30"
+                draggable={editable && !!m.imageUrl}
+                onDragStart={(e) => {
+                  if (!m.imageUrl) return;
+                  e.dataTransfer.setData("text/uri-list", m.imageUrl);
+                  e.dataTransfer.setData("text/plain", m.imageUrl);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
               >
-                <div className="aspect-[3/4] bg-muted">
-                  {m.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={m.imageUrl}
-                      alt={m.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                    />
-                  ) : null}
-                </div>
-                <div className="space-y-1 p-3">
-                  <p className="text-sm font-medium leading-snug">{m.title}</p>
-                  <p className="text-xs tracking-wide text-muted-foreground uppercase">
-                    {m.productType}
-                  </p>
-                  <p className="text-sm tabular-nums">
-                    {formatPrice(m.priceCents, m.currency)}
-                  </p>
-                </div>
-              </Link>
+                <Link href={`/products/${m.id}`} className="block">
+                  <div className="aspect-[3/4] bg-muted">
+                    {m.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={m.imageUrl}
+                        alt={m.title}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                      />
+                    ) : null}
+                  </div>
+                  <div className="space-y-1 p-3">
+                    <p className="text-sm font-medium leading-snug">{m.title}</p>
+                    <p className="text-xs tracking-wide text-muted-foreground uppercase">
+                      {m.productType}
+                    </p>
+                    <p className="text-sm tabular-nums">
+                      {formatPrice(m.priceCents, m.currency)}
+                    </p>
+                  </div>
+                </Link>
+                {editable && m.imageUrl && (
+                  <div className="border-t border-foreground/10 px-3 py-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 w-full rounded-sm"
+                      onClick={() => pinShopMatch(m)}
+                    >
+                      <Plus />
+                      Add to board
+                    </Button>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </div>
