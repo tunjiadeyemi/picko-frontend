@@ -40,6 +40,16 @@ export function getProductType(value: string): ProductTypeOption | undefined {
   return PRODUCT_TYPES.find((t) => t.value === value);
 }
 
+/** CatVTON only supports garments worn on the body (not bags/jewelry/shoes). */
+export function supportsTryOn(productType: string): boolean {
+  const category = getProductType(productType)?.category;
+  return (
+    category === "upper_body" ||
+    category === "lower_body" ||
+    category === "dresses"
+  );
+}
+
 /** CatVTON cloth_type style labels */
 export function toCatVtonClothType(category: TryOnCategory): string {
   switch (category) {
@@ -49,8 +59,6 @@ export function toCatVtonClothType(category: TryOnCategory): string {
       return "lower";
     case "dresses":
       return "overall";
-    case "accessory":
-      return "upper";
     default:
       return "upper";
   }

@@ -99,6 +99,9 @@ export default function VendorDashboardPage() {
                 <Badge variant="secondary">
                   {getProductType(p.productType)?.label ?? p.productType}
                 </Badge>
+                {p.scanStatus !== "clean" && (
+                  <Badge variant="outline">scan: {p.scanStatus}</Badge>
+                )}
                 <span>{formatPrice(p.priceCents, p.currency)}</span>
               </div>
             </div>

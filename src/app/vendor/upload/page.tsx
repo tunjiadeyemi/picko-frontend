@@ -18,6 +18,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+const MAX_BYTES = 8_000_000;
+
 export default function VendorUploadPage() {
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
@@ -54,6 +56,12 @@ export default function VendorUploadPage() {
     setLoading(true);
     setMessage(null);
 
+    if (file.size > MAX_BYTES) {
+      setLoading(false);
+      setMessage("Image must be 8MB or smaller");
+      return;
+    }
+
     const priceCents = Math.round(parseFloat(price) * 100);
     if (Number.isNaN(priceCents) || priceCents < 0) {
       setLoading(false);
@@ -63,14 +71,19 @@ export default function VendorUploadPage() {
 
     try {
       const contentType = file.type || "image/jpeg";
+      const contentLength = file.size;
       const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>(
         "/storage/presign-upload",
         {
           method: "POST",
-          body: { kind: "products", contentType },
+          body: { kind: "products", contentType, contentLength },
         },
       );
       await uploadToPresignedUrl(uploadUrl, file);
+      await api("/storage/uploads/complete", {
+        method: "POST",
+        body: { kind: "products", key, contentType, contentLength },
+      });
       const product = await api<Product>("/products", {
         method: "POST",
         body: {
@@ -117,8 +130,8 @@ export default function VendorUploadPage() {
             Upload product
           </CardTitle>
           <CardDescription>
-            Add a photo, price, and product type so try-on prompting stays
-            accurate.
+            Images upload to secure storage and are validated (type/size, max
+            8MB) before appearing in the shop.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -155,7 +168,7 @@ export default function VendorUploadPage() {
                 id="image"
                 required
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             </div>

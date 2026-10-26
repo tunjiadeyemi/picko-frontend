@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Camera, ShoppingBag } from "lucide-react";
+import { Camera, ShoppingBag, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function HomePage() {
@@ -23,14 +23,20 @@ export default function HomePage() {
           Picko
         </p>
         <h1 className="mt-6 max-w-xl text-2xl font-medium leading-snug md:text-3xl">
-          See yourself in it before you buy.
+          Style the piece. Then try it on.
         </h1>
         <p className="mt-4 max-w-md text-muted-foreground">
-          Vendors upload products. You save one fittings photo. Try anything on — instantly, with
-          your look.
+          Paste a product or social link for a moodboard — or shop and try
+          garments on with your fittings photo.
         </p>
         <div className="mt-10 flex flex-wrap gap-3">
           <Button size="lg" asChild>
+            <Link href="/inspo">
+              <Sparkles />
+              Style inspo
+            </Link>
+          </Button>
+          <Button size="lg" variant="outline" asChild className="bg-background/60 backdrop-blur">
             <Link href="/products">
               <ShoppingBag />
               Browse shop
@@ -39,7 +45,7 @@ export default function HomePage() {
           <Button size="lg" variant="outline" asChild className="bg-background/60 backdrop-blur">
             <Link href="/settings">
               <Camera />
-              Set fittings photo
+              Fittings photo
             </Link>
           </Button>
         </div>

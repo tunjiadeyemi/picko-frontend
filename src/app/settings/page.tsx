@@ -17,6 +17,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+const MAX_BYTES = 8_000_000;
+
 export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -55,26 +57,41 @@ export default function SettingsPage() {
     setLoading(true);
     setMessage(null);
     setError(false);
+
+    if (file.size > MAX_BYTES) {
+      setLoading(false);
+      setError(true);
+      setMessage("Image must be 8MB or smaller");
+      return;
+    }
+
     try {
       const contentType = file.type || "image/jpeg";
+      const contentLength = file.size;
       const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>(
         "/storage/presign-upload",
         {
           method: "POST",
-          body: { kind: "fittings", contentType },
+          body: { kind: "fittings", contentType, contentLength },
         },
       );
       await uploadToPresignedUrl(uploadUrl, file);
-      const updated = await api<Profile>("/profiles/me/fittings", {
+      await api("/storage/uploads/complete", {
+        method: "POST",
+        body: { kind: "fittings", key, contentType, contentLength },
+      });
+      const me = await api<Profile>("/profiles/me/fittings", {
         method: "PATCH",
         body: { fittingsObjectKey: key },
       });
-      const me = await api<Profile>("/profiles/me");
       setProfile(me);
       setPreview(me.fittingsImageUrl);
       setFile(null);
-      setMessage("Fittings photo saved. You can try on any product now.");
-      void updated;
+      setMessage(
+        me.fittingsScanStatus === "clean"
+          ? "Fittings photo saved. You can try on products now."
+          : "Fittings photo saved. Validation pending — try-on unlocks when clean.",
+      );
     } catch (err) {
       setError(true);
       setMessage(err instanceof Error ? err.message : "Upload failed");
@@ -101,6 +118,8 @@ export default function SettingsPage() {
     );
   }
 
+  const scanLabel = profile?.fittingsScanStatus;
+
   return (
     <main className="mx-auto max-w-lg px-4 py-12">
       <Card>
@@ -109,8 +128,8 @@ export default function SettingsPage() {
             Settings
           </CardTitle>
           <CardDescription>
-            Upload one fittings photo. Picko reuses it for every try-on — no
-            per-product uploads.
+            Upload one fittings photo (max 8MB). Virtual try-on uses this photo
+            for clothing only (tops, bottoms, dresses).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -129,11 +148,37 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-            <li>Well-lit, front-facing</li>
-            <li>Full torso or full body</li>
-            <li>Plain background works best</li>
-          </ul>
+          {scanLabel && (
+            <p className="text-sm text-muted-foreground">
+              Scan status: <span className="font-medium">{scanLabel}</span>
+            </p>
+          )}
+
+          <div className="space-y-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+            <p className="font-medium text-foreground">
+              Best fittings photo
+            </p>
+            <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+              <li>
+                Stand facing the camera, full torso visible (head to hips or
+                full body)
+              </li>
+              <li>
+                Arms slightly away from your sides so sleeves and waist are
+                clear
+              </li>
+              <li>
+                Even lighting, plain background — avoid harsh shadows and
+                busy rooms
+              </li>
+              <li>
+                Wear simple, fitted clothes (not bulky coats or loose layers)
+              </li>
+              <li>
+                One person only — no group shots, mirrors, or heavy cropping
+              </li>
+            </ul>
+          </div>
 
           <form onSubmit={onSubmit} className="space-y-4">
             <div className="space-y-2">
@@ -141,7 +186,7 @@ export default function SettingsPage() {
               <Input
                 id="fittings"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 required={!preview}
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;

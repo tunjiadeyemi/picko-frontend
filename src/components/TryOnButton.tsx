@@ -23,6 +23,7 @@ export function TryOnButton({ productId }: Props) {
   const [checking, setChecking] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [hasFittings, setHasFittings] = useState(false);
+  const [fittingsPending, setFittingsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
 
@@ -35,7 +36,12 @@ export function TryOnButton({ productId }: Props) {
       try {
         const me = await api<Profile>("/auth/me");
         setSignedIn(true);
-        setHasFittings(!!me.fittingsObjectKey);
+        const clean =
+          !!me.fittingsObjectKey && me.fittingsScanStatus === "clean";
+        setHasFittings(clean);
+        setFittingsPending(
+          !!me.fittingsObjectKey && me.fittingsScanStatus !== "clean",
+        );
       } catch {
         setSignedIn(false);
       } finally {
@@ -72,11 +78,15 @@ export function TryOnButton({ productId }: Props) {
         >
           <Link href="/settings">
             <Camera />
-            Add fittings photo in Settings
+            {fittingsPending
+              ? "Fittings still validating — check Settings"
+              : "Add fittings photo in Settings"}
           </Link>
         </Button>
         <p className="text-sm text-muted-foreground">
-          Required once — then you can try on any product.
+          {fittingsPending
+            ? "Try-on unlocks after the fittings photo is validated."
+            : "Required once — then you can try on any product."}
         </p>
       </div>
     );

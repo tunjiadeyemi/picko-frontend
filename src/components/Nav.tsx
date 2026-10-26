@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Camera, LogOut, Package, Plus, Store } from "lucide-react";
+import { Camera, LogOut, Package, Plus, Sparkles, Store } from "lucide-react";
 import { api, clearToken, getToken } from "@/lib/api";
 import type { Profile } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,8 @@ export function Nav() {
   }
 
   const role = profile?.role ?? null;
-  const fittingsReady = !!profile?.fittingsObjectKey;
+  const fittingsReady =
+    !!profile?.fittingsObjectKey && profile.fittingsScanStatus === "clean";
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
@@ -52,6 +53,12 @@ export function Nav() {
             <Link href="/products">
               <Store />
               Shop
+            </Link>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/inspo">
+              <Sparkles />
+              Inspo
             </Link>
           </Button>
           {role === "vendor" && (

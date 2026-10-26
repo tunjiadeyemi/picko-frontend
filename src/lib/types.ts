@@ -1,4 +1,5 @@
 export type UserRole = "vendor" | "customer";
+export type ScanStatus = "pending" | "clean" | "infected" | "failed";
 
 export type AuthUser = {
   id: string;
@@ -13,6 +14,7 @@ export type Profile = {
   role: UserRole;
   displayName: string | null;
   fittingsObjectKey: string | null;
+  fittingsScanStatus: ScanStatus | null;
   fittingsImageUrl: string | null;
   fittingsUpdatedAt: string | null;
 };
@@ -26,6 +28,7 @@ export type Product = {
   imageObjectKey: string;
   imageUrl: string | null;
   productType: string;
+  scanStatus: ScanStatus;
   createdAt: string;
 };
 
@@ -38,4 +41,27 @@ export type TryOnResult = {
   status: "pending" | "succeeded" | "failed";
   errorMessage: string | null;
   createdAt: string;
+};
+
+export type ResolveResult = {
+  source: "product" | "instagram" | "twitter" | "image" | "unknown";
+  imageUrl: string;
+  title: string | null;
+  pageUrl: string;
+  warnings: string[];
+};
+
+export type MoodboardTile =
+  | { kind: "garment"; label: string; imageUrl: string }
+  | { kind: "swatch"; label: string; color: string }
+  | { kind: "tip" | "wear_with" | "occasion"; label: string; body: string };
+
+export type MoodboardResult = {
+  title: string;
+  aesthetic: string;
+  source: string;
+  imageUrl: string;
+  palette: string[];
+  tiles: MoodboardTile[];
+  tryOnHint: string;
 };
