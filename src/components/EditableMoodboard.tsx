@@ -20,6 +20,7 @@ import {
   Crop,
   Download,
   FlipHorizontal2,
+  GripVertical,
   ImageDown,
   ImagePlus,
   Layers2,
@@ -83,6 +84,29 @@ function ToolLabel({ children }: { children: ReactNode }) {
       {children}
     </span>
   );
+}
+
+/** Top strip — drag the card. Content below should stopPropagation for editing. */
+function CardDragBar({ label }: { label: string }) {
+  return (
+    <div
+      className="flex shrink-0 cursor-grab items-center gap-1 border-b border-foreground/10 px-2 py-1.5 active:cursor-grabbing"
+      title="Drag to move"
+    >
+      <GripVertical className="size-3.5 shrink-0 text-foreground/35" />
+      <span className="min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function stopEditZonePointer(
+  ev: ReactPointerEvent,
+  onSelect: () => void,
+) {
+  ev.stopPropagation();
+  onSelect();
 }
 
 /** Map any degrees into -180…180 for the rotate slider. */
@@ -618,8 +642,8 @@ export function EditableMoodboard({
         items.map((i) => {
           if (i.id !== selectedId) return i;
           if (i.type === "frame") return { ...i, bg: hex, color: hex };
-          if (i.type === "text" || i.type === "checklist")
-            return { ...i, color: hex };
+          if (i.type === "checklist") return { ...i, bg: hex };
+          if (i.type === "text") return { ...i, color: hex };
           if (i.type === "swatch") return { ...i, color: hex, label: hex };
           if (i.type === "line" || i.type === "arrow" || i.type === "icon") {
             return { ...i, stroke: hex, color: hex };
@@ -907,12 +931,25 @@ export function EditableMoodboard({
     setSelectedIds(newIds);
   }
 
+  function isFlippable(it: MoodboardLayoutItem | undefined) {
+    return it?.type === "image" || it?.type === "icon";
+  }
+
+  function isRotatable(it: MoodboardLayoutItem | undefined) {
+    if (!it || isDecorativeItem(it)) return false;
+    return (
+      it.type === "image" ||
+      it.type === "icon" ||
+      it.type === "checklist" ||
+      it.type === "text" ||
+      it.type === "frame" ||
+      it.type === "swatch"
+    );
+  }
+
   function flipSelected() {
     const flipIds = new Set(
-      selectedIds.filter((id) => {
-        const it = items.find((i) => i.id === id);
-        return it?.type === "image" || it?.type === "icon";
-      }),
+      selectedIds.filter((id) => isFlippable(items.find((i) => i.id === id))),
     );
     if (!flipIds.size) return;
     persist(
@@ -922,10 +959,7 @@ export function EditableMoodboard({
 
   function setSelectedRotate(deg: number, commit: boolean) {
     const rotateIds = new Set(
-      selectedIds.filter((id) => {
-        const it = items.find((i) => i.id === id);
-        return it?.type === "image" || it?.type === "icon";
-      }),
+      selectedIds.filter((id) => isRotatable(items.find((i) => i.id === id))),
     );
     if (!rotateIds.size) return;
     const nextDeg = normalizeRotateDeg(deg);
@@ -938,15 +972,57 @@ export function EditableMoodboard({
     else setItems(nextItems);
   }
 
-  const canRotateOrFlip = selectedIds.some((id) => {
-    const it = items.find((i) => i.id === id);
-    return it?.type === "image" || it?.type === "icon";
-  });
+  const canFlip = selectedIds.some((id) =>
+    isFlippable(items.find((i) => i.id === id)),
+  );
+  const canRotate = selectedIds.some((id) =>
+    isRotatable(items.find((i) => i.id === id)),
+  );
 
   const selectedRotateDeg = normalizeRotateDeg(
-    selected && (selected.type === "image" || selected.type === "icon")
-      ? (selected.rotate ?? 0)
-      : 0,
+    selected && isRotatable(selected) ? (selected.rotate ?? 0) : 0,
+  );
+
+  const rotateControl = (
+    <div
+      className={`inline-flex h-9 items-center gap-2 border border-foreground/15 px-2 ${
+        canRotate ? "" : "opacity-40"
+      }`}
+      title="Drag to set rotation (−180° to 180°)"
+    >
+      <RotateCw className="size-3.5 shrink-0 text-foreground/60" />
+      <input
+        type="range"
+        min={-180}
+        max={180}
+        step={1}
+        disabled={!canRotate}
+        value={canRotate ? selectedRotateDeg : 0}
+        aria-label="Rotation degrees"
+        className="h-1 w-28 cursor-pointer accent-[var(--signal)] disabled:cursor-not-allowed"
+        onInput={(e) =>
+          setSelectedRotate(Number(e.currentTarget.value), false)
+        }
+        onChange={(e) =>
+          setSelectedRotate(Number(e.currentTarget.value), true)
+        }
+        onPointerUp={(e) =>
+          setSelectedRotate(Number(e.currentTarget.value), true)
+        }
+      />
+      <span className="min-w-[2.75rem] text-right text-[0.7rem] font-semibold tabular-nums text-foreground/80">
+        {canRotate ? `${Math.round(selectedRotateDeg)}°` : "—"}
+      </span>
+      <button
+        type="button"
+        className="h-6 border border-foreground/15 px-1.5 text-[0.65rem] font-medium hover:border-foreground/40 disabled:opacity-40"
+        disabled={!canRotate || selectedRotateDeg === 0}
+        title="Reset rotation"
+        onClick={() => setSelectedRotate(0, true)}
+      >
+        0°
+      </button>
+    </div>
   );
 
   function nudgeSelected(dx: number, dy: number) {
@@ -1765,6 +1841,9 @@ export function EditableMoodboard({
                   Bring forward
                 </Button>
                 <ToolSep />
+                <ToolLabel>Transform</ToolLabel>
+                {rotateControl}
+                <ToolSep />
                 <ToolLabel>Guides</ToolLabel>
                 <Button
                   type="button"
@@ -1905,51 +1984,13 @@ export function EditableMoodboard({
                   variant="outline"
                   className="h-9 rounded-sm"
                   onClick={flipSelected}
-                  disabled={!canRotateOrFlip}
+                  disabled={!canFlip}
                   title="Flip horizontally"
                 >
                   <FlipHorizontal2 />
                   Flip
                 </Button>
-                <div
-                  className={`inline-flex h-9 items-center gap-2 border border-foreground/15 px-2 ${
-                    canRotateOrFlip ? "" : "opacity-40"
-                  }`}
-                  title="Drag to set rotation (−180° to 180°)"
-                >
-                  <RotateCw className="size-3.5 shrink-0 text-foreground/60" />
-                  <input
-                    type="range"
-                    min={-180}
-                    max={180}
-                    step={1}
-                    disabled={!canRotateOrFlip}
-                    value={canRotateOrFlip ? selectedRotateDeg : 0}
-                    aria-label="Rotation degrees"
-                    className="h-1 w-28 cursor-pointer accent-[var(--signal)] disabled:cursor-not-allowed"
-                    onInput={(e) =>
-                      setSelectedRotate(Number(e.currentTarget.value), false)
-                    }
-                    onChange={(e) =>
-                      setSelectedRotate(Number(e.currentTarget.value), true)
-                    }
-                    onPointerUp={(e) =>
-                      setSelectedRotate(Number(e.currentTarget.value), true)
-                    }
-                  />
-                  <span className="min-w-[2.75rem] text-right text-[0.7rem] font-semibold tabular-nums text-foreground/80">
-                    {canRotateOrFlip ? `${Math.round(selectedRotateDeg)}°` : "—"}
-                  </span>
-                  <button
-                    type="button"
-                    className="h-6 border border-foreground/15 px-1.5 text-[0.65rem] font-medium hover:border-foreground/40 disabled:opacity-40"
-                    disabled={!canRotateOrFlip || selectedRotateDeg === 0}
-                    title="Reset rotation"
-                    onClick={() => setSelectedRotate(0, true)}
-                  >
-                    0°
-                  </button>
-                </div>
+                {rotateControl}
               </>
             )}
 
@@ -1958,7 +1999,11 @@ export function EditableMoodboard({
                   <ToolLabel>
                     <span className="inline-flex items-center gap-1">
                       <Pipette className="size-3.5" />
-                      {canRecolor(selected) ? "Recolor" : "Swatches"}
+                      {selected?.type === "checklist"
+                        ? "Background"
+                        : canRecolor(selected)
+                          ? "Recolor"
+                          : "Swatches"}
                     </span>
                   </ToolLabel>
                   {palette.map((c) => (
@@ -1966,9 +2011,11 @@ export function EditableMoodboard({
                       key={c}
                       type="button"
                       title={
-                        canRecolor(selected)
-                          ? `Apply ${c} to selected`
-                          : `Add swatch ${c}`
+                        selected?.type === "checklist"
+                          ? `Background ${c}`
+                          : canRecolor(selected)
+                            ? `Apply ${c} to selected`
+                            : `Add swatch ${c}`
                       }
                       onClick={() => applyColor(c)}
                       className={`size-7 border transition hover:scale-110 ${
@@ -2431,178 +2478,228 @@ export function EditableMoodboard({
                     )}
                     {item.type === "text" && (
                       <div
-                        className="flex h-full flex-col p-2 md:p-3"
+                        className="flex h-full min-h-0 flex-col"
                         style={{
                           fontFamily:
                             item.fontFamily || MOODBOARD_FONTS[0].family,
                           color: item.color || "#0C0E12",
                         }}
                       >
-                        {item.label && (
-                          <p className="pointer-events-none text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                            {item.label}
-                          </p>
-                        )}
                         {editable ? (
-                          <textarea
-                            className="mt-1 min-h-0 flex-1 resize-none bg-transparent text-sm leading-snug outline-none"
-                            value={item.text || ""}
-                            onChange={(ev) =>
-                              updateText(item.id, ev.target.value)
-                            }
-                            onPointerDown={(ev) => ev.stopPropagation()}
-                            style={{
-                              fontFamily:
-                                item.fontFamily || MOODBOARD_FONTS[0].family,
-                            }}
-                          />
+                          <CardDragBar label={item.label || "Note"} />
                         ) : (
-                          <p className="mt-1 text-sm leading-snug">
-                            {item.text}
-                          </p>
+                          item.label && (
+                            <p className="shrink-0 px-2 pt-2 text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase md:px-3 md:pt-3">
+                              {item.label}
+                            </p>
+                          )
                         )}
+                        <div
+                          className="flex min-h-0 flex-1 flex-col px-2 py-2 md:px-3 md:py-3"
+                          onPointerDown={
+                            editable
+                              ? (ev) =>
+                                  stopEditZonePointer(ev, () =>
+                                    setSelectedIds([item.id]),
+                                  )
+                              : undefined
+                          }
+                        >
+                          {editable ? (
+                            <textarea
+                              className="min-h-0 flex-1 resize-none bg-transparent text-sm leading-snug outline-none"
+                              value={item.text || ""}
+                              onChange={(ev) =>
+                                updateText(item.id, ev.target.value)
+                              }
+                              style={{
+                                fontFamily:
+                                  item.fontFamily || MOODBOARD_FONTS[0].family,
+                              }}
+                            />
+                          ) : (
+                            <p className="text-sm leading-snug">{item.text}</p>
+                          )}
+                        </div>
                       </div>
                     )}
                     {item.type === "checklist" && (
                       <div
-                        className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto p-2 md:p-3"
+                        className="flex h-full min-h-0 flex-col"
                         style={{ color: item.color || "#0C0E12" }}
-                        onPointerDown={(ev) => {
-                          if (editable) ev.stopPropagation();
-                        }}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          {editable ? (
-                            <input
-                              className="min-w-0 flex-1 bg-transparent text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase outline-none"
-                              value={item.label || ""}
-                              placeholder={
-                                item.listKind === "goals" ? "Goals" : "To-do"
-                              }
-                              onChange={(ev) =>
-                                updateChecklistLabel(item.id, ev.target.value)
-                              }
-                            />
-                          ) : (
+                        {editable ? (
+                          <CardDragBar
+                            label={
+                              item.listKind === "goals" ? "Goals" : "To-do"
+                            }
+                          />
+                        ) : (
+                          <div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 md:px-3 md:pt-3">
                             <p className="text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                               {item.label ||
                                 (item.listKind === "goals"
                                   ? "Goals"
                                   : "To-do")}
                             </p>
-                          )}
-                          <span className="shrink-0 text-[0.6rem] tabular-nums text-muted-foreground">
-                            {
-                              (item.checklistItems ?? []).filter((l) => l.done)
-                                .length
-                            }
-                            /{(item.checklistItems ?? []).length}
-                          </span>
-                        </div>
-                        <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
-                          {(item.checklistItems ?? []).map((line) => (
-                            <li
-                              key={line.id}
-                              className="flex items-start gap-2"
-                            >
-                              <button
-                                type="button"
-                                className={`mt-0.5 flex size-3.5 shrink-0 items-center justify-center border ${
-                                  line.done
-                                    ? "border-[var(--signal)] bg-[var(--signal)] text-white"
-                                    : "border-foreground/30"
-                                }`}
-                                aria-label={
-                                  line.done ? "Mark incomplete" : "Mark done"
-                                }
-                                disabled={!editable}
-                                onClick={() =>
-                                  patchChecklist(item.id, (lines) =>
-                                    lines.map((l) =>
-                                      l.id === line.id
-                                        ? { ...l, done: !l.done }
-                                        : l,
-                                    ),
+                            <span className="text-[0.6rem] tabular-nums text-muted-foreground">
+                              {
+                                (item.checklistItems ?? []).filter(
+                                  (l) => l.done,
+                                ).length
+                              }
+                              /{(item.checklistItems ?? []).length}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto px-2 py-2 md:px-3 md:py-3"
+                          onPointerDown={
+                            editable
+                              ? (ev) =>
+                                  stopEditZonePointer(ev, () =>
+                                    setSelectedIds([item.id]),
+                                  )
+                              : undefined
+                          }
+                        >
+                          {editable && (
+                            <div className="flex items-center justify-between gap-2">
+                              <input
+                                className="min-w-0 flex-1 bg-transparent text-[0.65rem] font-semibold tracking-[0.08em] text-foreground/80 outline-none placeholder:text-foreground/35"
+                                value={item.label || ""}
+                                placeholder="Title…"
+                                onChange={(ev) =>
+                                  updateChecklistLabel(
+                                    item.id,
+                                    ev.target.value,
                                   )
                                 }
+                              />
+                              <span className="shrink-0 text-[0.6rem] tabular-nums text-muted-foreground">
+                                {
+                                  (item.checklistItems ?? []).filter(
+                                    (l) => l.done,
+                                  ).length
+                                }
+                                /{(item.checklistItems ?? []).length}
+                              </span>
+                            </div>
+                          )}
+                          <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
+                            {(item.checklistItems ?? []).map((line) => (
+                              <li
+                                key={line.id}
+                                className="flex items-start gap-2"
                               >
-                                {line.done ? (
-                                  <Check className="size-2.5" strokeWidth={3} />
-                                ) : null}
-                              </button>
-                              {editable ? (
-                                <input
-                                  className={`min-w-0 flex-1 bg-transparent text-sm leading-snug outline-none ${
+                                <button
+                                  type="button"
+                                  className={`mt-0.5 flex size-3.5 shrink-0 items-center justify-center border ${
                                     line.done
-                                      ? "text-muted-foreground line-through"
-                                      : ""
+                                      ? "border-[var(--signal)] bg-[var(--signal)] text-white"
+                                      : "border-foreground/30"
                                   }`}
-                                  value={line.text}
-                                  placeholder="Add a line…"
-                                  onChange={(ev) => {
-                                    const text = ev.target.value;
+                                  aria-label={
+                                    line.done
+                                      ? "Mark incomplete"
+                                      : "Mark done"
+                                  }
+                                  disabled={!editable}
+                                  onClick={() =>
                                     patchChecklist(item.id, (lines) =>
                                       lines.map((l) =>
-                                        l.id === line.id ? { ...l, text } : l,
+                                        l.id === line.id
+                                          ? { ...l, done: !l.done }
+                                          : l,
                                       ),
-                                    );
-                                  }}
-                                  onKeyDown={(ev) => {
-                                    if (
-                                      ev.key === "Enter" &&
-                                      !ev.shiftKey
-                                    ) {
-                                      ev.preventDefault();
-                                      patchChecklist(item.id, (lines) => [
-                                        ...lines,
-                                        newChecklistLine(""),
-                                      ]);
-                                    }
-                                  }}
-                                />
-                              ) : (
-                                <p
-                                  className={`min-w-0 flex-1 text-sm leading-snug ${
-                                    line.done
-                                      ? "text-muted-foreground line-through"
-                                      : ""
-                                  }`}
+                                    )
+                                  }
                                 >
-                                  {line.text}
-                                </p>
-                              )}
-                              {editable &&
-                                (item.checklistItems?.length ?? 0) > 1 && (
-                                  <button
-                                    type="button"
-                                    className="mt-0.5 text-muted-foreground/50 hover:text-foreground"
-                                    aria-label="Remove line"
-                                    onClick={() =>
+                                  {line.done ? (
+                                    <Check
+                                      className="size-2.5"
+                                      strokeWidth={3}
+                                    />
+                                  ) : null}
+                                </button>
+                                {editable ? (
+                                  <input
+                                    className={`min-w-0 flex-1 bg-transparent text-sm leading-snug outline-none ${
+                                      line.done
+                                        ? "text-muted-foreground line-through"
+                                        : ""
+                                    }`}
+                                    value={line.text}
+                                    placeholder="Add a line…"
+                                    onChange={(ev) => {
+                                      const text = ev.target.value;
                                       patchChecklist(item.id, (lines) =>
-                                        lines.filter((l) => l.id !== line.id),
-                                      )
-                                    }
+                                        lines.map((l) =>
+                                          l.id === line.id
+                                            ? { ...l, text }
+                                            : l,
+                                        ),
+                                      );
+                                    }}
+                                    onKeyDown={(ev) => {
+                                      if (
+                                        ev.key === "Enter" &&
+                                        !ev.shiftKey
+                                      ) {
+                                        ev.preventDefault();
+                                        patchChecklist(item.id, (lines) => [
+                                          ...lines,
+                                          newChecklistLine(""),
+                                        ]);
+                                      }
+                                    }}
+                                  />
+                                ) : (
+                                  <p
+                                    className={`min-w-0 flex-1 text-sm leading-snug ${
+                                      line.done
+                                        ? "text-muted-foreground line-through"
+                                        : ""
+                                    }`}
                                   >
-                                    <Minus className="size-3" />
-                                  </button>
+                                    {line.text}
+                                  </p>
                                 )}
-                            </li>
-                          ))}
-                        </ul>
-                        {editable && (
-                          <button
-                            type="button"
-                            className="mt-auto self-start text-[0.65rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase hover:text-foreground"
-                            onClick={() =>
-                              patchChecklist(item.id, (lines) => [
-                                ...lines,
-                                newChecklistLine(""),
-                              ])
-                            }
-                          >
-                            + Line
-                          </button>
-                        )}
+                                {editable &&
+                                  (item.checklistItems?.length ?? 0) > 1 && (
+                                    <button
+                                      type="button"
+                                      className="mt-0.5 text-muted-foreground/50 hover:text-foreground"
+                                      aria-label="Remove line"
+                                      onClick={() =>
+                                        patchChecklist(item.id, (lines) =>
+                                          lines.filter(
+                                            (l) => l.id !== line.id,
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      <Minus className="size-3" />
+                                    </button>
+                                  )}
+                              </li>
+                            ))}
+                          </ul>
+                          {editable && (
+                            <button
+                              type="button"
+                              className="mt-auto self-start text-[0.65rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase hover:text-foreground"
+                              onClick={() =>
+                                patchChecklist(item.id, (lines) => [
+                                  ...lines,
+                                  newChecklistLine(""),
+                                ])
+                              }
+                            >
+                              + Line
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                     {(item.type === "line" || item.type === "arrow") && (
