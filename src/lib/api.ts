@@ -15,7 +15,9 @@ export function mediaDisplayUrl(url: string | null | undefined): string {
   try {
     const host = new URL(url).hostname;
     const needsProxy =
-      /instagram\.com|cdninstagram\.com|fbcdn\.net|twimg\.com/i.test(host);
+      /instagram\.com|cdninstagram\.com|fbcdn\.net|twimg\.com|pinimg\.com|pinterest\./i.test(
+        host,
+      );
     if (needsProxy) {
       return `${API_URL}/inspo/media?url=${encodeURIComponent(url)}`;
     }

@@ -272,7 +272,7 @@ export default function InspoPage() {
           <Input
             id="url"
             type="url"
-            placeholder="https://www.instagram.com/p/… or product link"
+            placeholder="Instagram, product link, or direct image (e.g. i.pinimg.com/…jpg)"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             className="h-11 rounded-sm bg-card/70"
