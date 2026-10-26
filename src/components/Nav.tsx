@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, clearToken, getToken } from "@/lib/api";
 import type { Profile } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 export function Nav() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const lastY = useRef(0);
 
   useEffect(() => {
     (async () => {
@@ -27,6 +29,24 @@ export function Nav() {
     })();
   }, []);
 
+  useEffect(() => {
+    lastY.current = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - lastY.current;
+      if (y < 48) {
+        setHidden(false);
+      } else if (delta > 6) {
+        setHidden(true);
+      } else if (delta < -6) {
+        setHidden(false);
+      }
+      lastY.current = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   function signOut() {
     clearToken();
     window.location.href = "/products";
@@ -40,7 +60,11 @@ export function Nav() {
     "picko-underline text-[0.8rem] font-medium tracking-[0.04em] uppercase text-foreground/75 hover:text-foreground";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_82%,transparent)] backdrop-blur-md">
+    <header
+      className={`fixed inset-x-0 top-0 z-40 border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_82%,transparent)] backdrop-blur-md transition-transform duration-300 ease-out ${
+        hidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
+      }`}
+    >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 md:px-6">
         <Link
           href="/"
@@ -76,11 +100,7 @@ export function Nav() {
             </Link>
           )}
           {!loaded ? null : profile ? (
-            <button
-              type="button"
-              onClick={signOut}
-              className={linkClass}
-            >
+            <button type="button" onClick={signOut} className={linkClass}>
               Sign out
             </button>
           ) : (

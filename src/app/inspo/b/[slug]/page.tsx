@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { MoodboardResult } from "@/lib/types";
-import { MoodboardView } from "@/components/MoodboardView";
+import { EditableMoodboard } from "@/components/EditableMoodboard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function SharedMoodboardPage() {
@@ -52,7 +52,13 @@ export default function SharedMoodboardPage() {
         </Alert>
       )}
 
-      {board && <MoodboardView board={board} showActions />}
+      {board && (
+        <EditableMoodboard
+          board={board}
+          onBoardUpdate={setBoard}
+          editable
+        />
+      )}
     </main>
   );
 }

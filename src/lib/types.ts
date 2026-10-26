@@ -66,6 +66,30 @@ export type ShopMatch = {
   imageUrl: string | null;
 };
 
+/** Freeform editor item — positions are % of the board (0–100). */
+export type MoodboardLayoutItem = {
+  id: string;
+  type: "image" | "text" | "swatch" | "frame" | "line" | "arrow" | "icon";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  imageUrl?: string;
+  text?: string;
+  label?: string;
+  color?: string;
+  /** Frame / text card background */
+  bg?: string;
+  /** Line/arrow stroke */
+  stroke?: string;
+  strokeWidth?: number;
+  /** Emoji character, or custom icon asset url / data-url */
+  icon?: string;
+  /** CSS font-family for text items */
+  fontFamily?: string;
+};
+
 export type MoodboardResult = {
   title: string;
   aesthetic: string;
@@ -84,6 +108,8 @@ export type MoodboardResult = {
   }>;
   tryOnHint: string;
   shareSlug?: string;
+  /** Editable freeform layout; if missing, editor seeds from tiles */
+  layout?: MoodboardLayoutItem[];
 };
 
 export type SavedMoodboard = {

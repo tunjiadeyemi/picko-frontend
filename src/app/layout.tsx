@@ -28,7 +28,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <Nav />
-        <div className="flex-1">{children}</div>
+        {/* Offset for fixed nav (~3.5rem + border) */}
+        <div className="flex-1 pt-14">{children}</div>
       </body>
     </html>
   );

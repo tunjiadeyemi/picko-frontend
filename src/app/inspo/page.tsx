@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
 import type { MoodboardResult, ResolveResult } from "@/lib/types";
-import { MoodboardView } from "@/components/MoodboardView";
+import { EditableMoodboard } from "@/components/EditableMoodboard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -213,7 +213,7 @@ export default function InspoPage() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-12 md:px-6 md:py-16">
+    <main className="mx-auto max-w-full px-4 py-12 md:px-6 md:py-16">
       <Link
         href="/"
         className="picko-underline mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -230,8 +230,8 @@ export default function InspoPage() {
           Style inspo
         </h1>
         <p className="mt-4 text-muted-foreground leading-relaxed">
-          Paste links or upload photos — stack multiple references, then build a
-          board with outfit notes, shop matches, share/export, and try-on.
+          Paste links or upload photos — stack references, generate a board,
+          then drag, resize, and rearrange until it feels right.
         </p>
       </header>
 
@@ -431,7 +431,7 @@ export default function InspoPage() {
 
       {board && (
         <div className="mt-14">
-          <MoodboardView board={board} onBoardUpdate={setBoard} />
+          <EditableMoodboard board={board} onBoardUpdate={setBoard} editable />
         </div>
       )}
     </main>

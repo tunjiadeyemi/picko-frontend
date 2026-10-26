@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@gradio/client": "^2.7.1",
+    "@imgly/background-removal": "^1.7.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.8",
     "class-variance-authority": "^0.7.1",
