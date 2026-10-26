@@ -13,18 +13,20 @@ import {
 import { flushSync } from "react-dom";
 import {
   Check,
+  CheckSquare,
   Copy,
   CopyPlus,
   Crop,
   Download,
   FlipHorizontal2,
-  Grid3x3,
   ImageDown,
   ImagePlus,
   Layers2,
   Loader2,
+  Minus,
   PanelLeftClose,
   PanelLeftOpen,
+  Pipette,
   Plus,
   Share2,
   Square,
@@ -78,21 +80,57 @@ type DragMode =
       orig: MoodboardLayoutItem;
     };
 
-const EDGE_PX = 10;
 const MIN_W = 4;
 const MIN_H = 3;
 const NAV_OFFSET = 56; // top-14
 const EMOJI_W = 10;
 const EMOJI_H = 8;
-const SNAP = 5;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 2;
+const ZOOM_STEP = 0.1;
+
+function clampZoom(z: number) {
+  return Math.round(clamp(z, ZOOM_MIN, ZOOM_MAX) * 10) / 10;
+}
+
+/** Invisible grab strips along each edge / corner (no visible chrome). */
+const EDGE_HIT_ZONES: { edge: Edge; className: string }[] = [
+  {
+    edge: "n",
+    className: "left-[8%] right-[8%] top-0 h-3 cursor-ns-resize",
+  },
+  {
+    edge: "s",
+    className: "left-[8%] right-[8%] bottom-0 h-3 cursor-ns-resize",
+  },
+  {
+    edge: "e",
+    className: "top-[8%] bottom-[8%] right-0 w-3 cursor-ew-resize",
+  },
+  {
+    edge: "w",
+    className: "top-[8%] bottom-[8%] left-0 w-3 cursor-ew-resize",
+  },
+  {
+    edge: "nw",
+    className: "left-0 top-0 size-3 cursor-nwse-resize",
+  },
+  {
+    edge: "ne",
+    className: "right-0 top-0 size-3 cursor-nesw-resize",
+  },
+  {
+    edge: "sw",
+    className: "bottom-0 left-0 size-3 cursor-nesw-resize",
+  },
+  {
+    edge: "se",
+    className: "bottom-0 right-0 size-3 cursor-nwse-resize",
+  },
+];
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
-}
-
-function snapPct(n: number, on: boolean) {
-  if (!on) return n;
-  return Math.round(n / SNAP) * SNAP;
 }
 
 function hitEdge(
@@ -101,10 +139,23 @@ function hitEdge(
   widthPx: number,
   heightPx: number,
 ): Edge | null {
-  const nearL = localX <= EDGE_PX;
-  const nearR = localX >= widthPx - EDGE_PX;
-  const nearT = localY <= EDGE_PX;
-  const nearB = localY >= heightPx - EDGE_PX;
+  // Scale with item size so long sides stay easy to grab
+  const band = clamp(Math.min(widthPx, heightPx) * 0.12, 12, 36);
+  const corner = clamp(band * 0.75, 10, 22);
+
+  const nearL = localX <= band;
+  const nearR = localX >= widthPx - band;
+  const nearT = localY <= band;
+  const nearB = localY >= heightPx - band;
+  const midX = localX > corner && localX < widthPx - corner;
+  const midY = localY > corner && localY < heightPx - corner;
+
+  // Prefer full side-lines first (away from vertices)
+  if (nearT && midX) return "n";
+  if (nearB && midX) return "s";
+  if (nearL && midY) return "w";
+  if (nearR && midY) return "e";
+
   if (nearT && nearL) return "nw";
   if (nearT && nearR) return "ne";
   if (nearB && nearL) return "sw";
@@ -205,22 +256,26 @@ export function EditableMoodboard({
   const [items, setItems] = useState<MoodboardLayoutItem[]>(() =>
     layoutFromTiles(board),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [hoverEdge, setHoverEdge] = useState<Edge | null>(null);
   const dragRef = useRef<DragMode | null>(null);
+  /** After resize, offer Fill vs Fit on this image */
+  const [fitChooserId, setFitChooserId] = useState<string | null>(null);
   const [customColors, setCustomColors] = useState<string[]>([]);
   const [pickerColor, setPickerColor] = useState("#FF3B1F");
   const [emojisOpen, setEmojisOpen] = useState(false);
   const [pendingEmoji, setPendingEmoji] = useState<string | null>(null);
   const [utilsVisible, setUtilsVisible] = useState(true);
+  const [boardZoom, setBoardZoom] = useState(1);
+  const [toolGroup, setToolGroup] = useState<
+    "add" | "edit" | "image" | "style" | "share" | null
+  >("add");
   const [saving, setSaving] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [removingBgStatus, setRemovingBgStatus] = useState("");
   const [cropping, setCropping] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
-  const [snapOn, setSnapOn] = useState(true);
   const [showOriginal, setShowOriginal] = useState(false);
-  const [presetsOpen, setPresetsOpen] = useState(false);
   const [exporting, setExporting] = useState<"feed" | "story" | null>(null);
   const [editKey, setEditKey] = useState<string | null>(board.editKey ?? null);
   const [shareUrl, setShareUrl] = useState<string | null>(
@@ -231,6 +286,7 @@ export function EditableMoodboard({
   const [copied, setCopied] = useState<"view" | "edit" | false>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const selectedId = selectedIds[selectedIds.length - 1] ?? null;
   const selected = useMemo(
     () => items.find((i) => i.id === selectedId),
     [items, selectedId],
@@ -243,7 +299,7 @@ export function EditableMoodboard({
 
   useEffect(() => {
     setItems(layoutFromTiles(board));
-    setSelectedId(null);
+    setSelectedIds([]);
     setPendingEmoji(null);
     setCropOpen(false);
     setEditKey(board.editKey ?? null);
@@ -267,13 +323,20 @@ export function EditableMoodboard({
     }
   }, [board.shareSlug]);
 
-  /** When utils are pinned at the top, wheel scrolls the board first. */
+  /** ⌘/Ctrl + wheel zooms; otherwise wheel scrolls the board when sticky. */
   useEffect(() => {
     const stage = stageRef.current;
     const scroller = boardScrollRef.current;
     if (!stage || !scroller) return;
 
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const dir = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
+        setBoardZoom((z) => clampZoom(z + dir));
+        return;
+      }
+
       const top = stage.getBoundingClientRect().top;
       if (top > NAV_OFFSET + 2) return;
 
@@ -296,12 +359,25 @@ export function EditableMoodboard({
     return () => stage.removeEventListener("wheel", onWheel);
   }, [utilsVisible]);
 
+  function nudgeZoom(delta: number) {
+    setBoardZoom((z) => clampZoom(z + delta));
+  }
+
+  const boardMeta = useCallback(
+    (layout: MoodboardLayoutItem[], extra?: Partial<MoodboardResult>) => ({
+      ...board,
+      layout,
+      ...extra,
+    }),
+    [board],
+  );
+
   const persist = useCallback(
-    (next: MoodboardLayoutItem[]) => {
+    (next: MoodboardLayoutItem[], extra?: Partial<MoodboardResult>) => {
       setItems(next);
-      onBoardUpdate?.({ ...board, layout: next });
+      onBoardUpdate?.(boardMeta(next, extra));
     },
-    [board, onBoardUpdate],
+    [boardMeta, onBoardUpdate],
   );
 
   function maxZ(list: MoodboardLayoutItem[]) {
@@ -327,7 +403,7 @@ export function EditableMoodboard({
         color: "#F3F4F7",
       },
     ]);
-    setSelectedId(id);
+    setSelectedIds([id]);
   }
 
   function onTextTool() {
@@ -336,7 +412,7 @@ export function EditableMoodboard({
     setEmojisOpen(false);
     // Second click on Text hides font options
     if (selected?.type === "text") {
-      setSelectedId(null);
+      setSelectedIds([]);
       return;
     }
     const z = maxZ(items) + 1;
@@ -358,14 +434,14 @@ export function EditableMoodboard({
         fontFamily: MOODBOARD_FONTS[0].family,
       },
     ]);
-    setSelectedId(id);
+    setSelectedIds([id]);
   }
 
   function pickEmoji(emoji: string) {
     setPendingEmoji(emoji);
     setEmojisOpen(false);
     setCropOpen(false);
-    setSelectedId(null);
+    setSelectedIds([]);
   }
 
   function placeEmojiAt(xPct: number, yPct: number) {
@@ -388,7 +464,7 @@ export function EditableMoodboard({
         label: pendingEmoji,
       },
     ]);
-    setSelectedId(id);
+    setSelectedIds([id]);
     setPendingEmoji(null);
   }
 
@@ -443,7 +519,7 @@ export function EditableMoodboard({
         label: hex,
       },
     ]);
-    setSelectedId(id);
+    setSelectedIds([id]);
   }
 
   function onCustomColor(e: ChangeEvent<HTMLInputElement>) {
@@ -483,7 +559,7 @@ export function EditableMoodboard({
           label: file.name,
         },
       ]);
-      setSelectedId(id);
+      setSelectedIds([id]);
       setEmojisOpen(false);
       setPendingEmoji(null);
     } catch {
@@ -518,7 +594,7 @@ export function EditableMoodboard({
           label: file.name,
         },
       ]);
-      setSelectedId(id);
+      setSelectedIds([id]);
       setPendingEmoji(null);
       setCropOpen(false);
     } catch {
@@ -591,20 +667,18 @@ export function EditableMoodboard({
         reader.onerror = () => reject(new Error("Could not read cutout"));
         reader.readAsDataURL(blob);
       });
-      setItems((prev) => {
-        const next = prev.map((i) =>
-          i.id === itemId
-            ? {
-                ...i,
-                originalImageUrl: i.originalImageUrl || i.imageUrl,
-                imageUrl: dataUrl,
-                label: i.label || "Cutout",
-              }
-            : i,
-        );
-        onBoardUpdate?.({ ...board, layout: next });
-        return next;
-      });
+      const next = items.map((i) =>
+        i.id === itemId
+          ? {
+              ...i,
+              originalImageUrl: i.originalImageUrl || i.imageUrl,
+              imageUrl: dataUrl,
+              label: i.label || "Cutout",
+            }
+          : i,
+      );
+      setItems(next);
+      onBoardUpdate?.(boardMeta(next));
     } catch (err) {
       setError(
         err instanceof Error
@@ -666,41 +740,131 @@ export function EditableMoodboard({
   }
 
   function removeSelected() {
-    if (!selectedId) return;
-    persist(items.filter((i) => i.id !== selectedId));
-    setSelectedId(null);
+    if (!selectedIds.length) return;
+    const drop = new Set(selectedIds);
+    persist(items.filter((i) => !drop.has(i.id)));
+    setSelectedIds([]);
     setCropOpen(false);
   }
 
+  function selectAll() {
+    setSelectedIds(items.map((i) => i.id));
+  }
+
   function bringForward() {
-    if (!selectedId) return;
-    const top = maxZ(items) + 1;
-    persist(items.map((i) => (i.id === selectedId ? { ...i, z: top } : i)));
+    if (!selectedIds.length) return;
+    let top = maxZ(items);
+    const bump = new Set(selectedIds);
+    persist(items.map((i) => (bump.has(i.id) ? { ...i, z: ++top } : i)));
   }
 
   function duplicateSelected() {
-    if (!selected) return;
-    const id = crypto.randomUUID();
-    const clone: MoodboardLayoutItem = {
-      ...selected,
-      id,
-      x: clamp(selected.x + 4, 0, 100 - selected.w),
-      y: clamp(selected.y + 4, 0, 100 - selected.h),
-      z: maxZ(items) + 1,
-    };
-    persist([...items, clone]);
-    setSelectedId(id);
+    if (!selectedIds.length) return;
+    let z = maxZ(items);
+    const clones: MoodboardLayoutItem[] = [];
+    const newIds: string[] = [];
+    for (const id of selectedIds) {
+      const src = items.find((i) => i.id === id);
+      if (!src) continue;
+      const nid = crypto.randomUUID();
+      newIds.push(nid);
+      clones.push({
+        ...src,
+        id: nid,
+        x: clamp(src.x + 4, 0, 100 - src.w),
+        y: clamp(src.y + 4, 0, 100 - src.h),
+        z: ++z,
+      });
+    }
+    if (!clones.length) return;
+    persist([...items, ...clones]);
+    setSelectedIds(newIds);
   }
 
   function flipSelected() {
-    if (!selected || (selected.type !== "image" && selected.type !== "icon"))
-      return;
+    const flipIds = new Set(
+      selectedIds.filter((id) => {
+        const it = items.find((i) => i.id === id);
+        return it?.type === "image" || it?.type === "icon";
+      }),
+    );
+    if (!flipIds.size) return;
+    persist(
+      items.map((i) => (flipIds.has(i.id) ? { ...i, flipX: !i.flipX } : i)),
+    );
+  }
+
+  function nudgeSelected(dx: number, dy: number) {
+    if (!selectedIds.length) return;
+    const ids = new Set(selectedIds);
     persist(
       items.map((i) =>
-        i.id === selected.id ? { ...i, flipX: !i.flipX } : i,
+        ids.has(i.id)
+          ? {
+              ...i,
+              x: clamp(i.x + dx, 0, 100 - i.w),
+              y: clamp(i.y + dy, 0, 100 - i.h),
+            }
+          : i,
       ),
     );
   }
+
+  useEffect(() => {
+    if (!editable) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable);
+      if (typing) return;
+
+      const meta = e.metaKey || e.ctrlKey;
+      if (meta && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        selectAll();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicateSelected();
+        return;
+      }
+      if (e.key === "Escape") {
+        setSelectedIds([]);
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        removeSelected();
+        return;
+      }
+      if (e.key === "]") {
+        e.preventDefault();
+        bringForward();
+        return;
+      }
+      const step = e.shiftKey ? 5 : 1;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        nudgeSelected(-step, 0);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        nudgeSelected(step, 0);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        nudgeSelected(0, -step);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        nudgeSelected(0, step);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editable, items, selectedIds]);
 
   function addOutfitZones() {
     const existing = new Set(items.map((i) => i.zone).filter(Boolean));
@@ -733,7 +897,16 @@ export function EditableMoodboard({
     );
     setItems(nextItems);
     onBoardUpdate?.(nextBoard);
-    setPresetsOpen(false);
+  }
+
+  function toggleToolGroup(
+    group: NonNullable<typeof toolGroup>,
+  ) {
+    setToolGroup((prev) => (prev === group ? null : group));
+    if (group !== "add") {
+      setEmojisOpen(false);
+      setPendingEmoji(null);
+    }
   }
 
   function pinImage(imageUrl: string, label?: string) {
@@ -744,8 +917,8 @@ export function EditableMoodboard({
       {
         id,
         type: "image",
-        x: snapPct(28, snapOn),
-        y: snapPct(22, snapOn),
+        x: 28,
+        y: 22,
         w: 28,
         h: 34,
         z,
@@ -753,7 +926,7 @@ export function EditableMoodboard({
         label: label || "Pinned",
       },
     ]);
-    setSelectedId(id);
+    setSelectedIds([id]);
   }
 
   function pinShopMatch(m: ShopMatch) {
@@ -787,7 +960,20 @@ export function EditableMoodboard({
       const scale = Math.min(targetW / img.width, targetH / img.height);
       const dw = img.width * scale;
       const dh = img.height * scale;
-      ctx.drawImage(img, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
+      const dx = (targetW - dw) / 2;
+      const dy = (targetH - dh) / 2;
+      ctx.drawImage(img, dx, dy, dw, dh);
+      if (board.title) {
+        ctx.fillStyle = "rgba(12,14,18,0.55)";
+        ctx.fillRect(0, targetH - Math.round(targetH * 0.16), targetW, Math.round(targetH * 0.16));
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `600 ${Math.round(targetW * 0.045)}px system-ui, sans-serif`;
+        ctx.fillText(
+          board.title.slice(0, 48),
+          Math.round(targetW * 0.06),
+          targetH - Math.round(targetH * 0.07),
+        );
+      }
       const a = document.createElement("a");
       a.href = canvas.toDataURL("image/png");
       a.download = `picko-${kind}-${board.aesthetic}.png`;
@@ -816,7 +1002,64 @@ export function EditableMoodboard({
       placeEmojiAt(xPct, yPct);
       return;
     }
-    setSelectedId(null);
+    setSelectedIds([]);
+    setFitChooserId(null);
+  }
+
+  function beginItemInteraction(
+    e: ReactPointerEvent,
+    item: MoodboardLayoutItem,
+    edge: Edge | null,
+    captureEl: HTMLElement,
+  ) {
+    if (e.shiftKey) {
+      setSelectedIds((prev) =>
+        prev.includes(item.id)
+          ? prev.filter((id) => id !== item.id)
+          : [...prev, item.id],
+      );
+      return;
+    }
+    setSelectedIds([item.id]);
+    if (fitChooserId && fitChooserId !== item.id) setFitChooserId(null);
+    setItems((prev) => {
+      const top = maxZ(prev) + 1;
+      return prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
+    });
+    dragRef.current = edge
+      ? {
+          kind: "resize",
+          id: item.id,
+          edge,
+          startX: e.clientX,
+          startY: e.clientY,
+          orig: { ...item },
+        }
+      : {
+          kind: "move",
+          id: item.id,
+          startX: e.clientX,
+          startY: e.clientY,
+          orig: { ...item },
+        };
+    captureEl.setPointerCapture(e.pointerId);
+  }
+
+  function onEdgeHitPointerDown(
+    e: ReactPointerEvent,
+    item: MoodboardLayoutItem,
+    edge: Edge,
+  ) {
+    if (!editable || pendingEmoji) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const parent = (e.currentTarget as HTMLElement).parentElement;
+    beginItemInteraction(
+      e,
+      item,
+      edge,
+      parent || (e.currentTarget as HTMLElement),
+    );
   }
 
   function onItemPointerDown(
@@ -844,29 +1087,14 @@ export function EditableMoodboard({
       rect.width,
       rect.height,
     );
-    setSelectedId(item.id);
-    setItems((prev) => {
-      const top = maxZ(prev) + 1;
-      return prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
-    });
+    beginItemInteraction(e, item, edge, el);
+  }
 
-    dragRef.current = edge
-      ? {
-          kind: "resize",
-          id: item.id,
-          edge,
-          startX: e.clientX,
-          startY: e.clientY,
-          orig: { ...item },
-        }
-      : {
-          kind: "move",
-          id: item.id,
-          startX: e.clientX,
-          startY: e.clientY,
-          orig: { ...item },
-        };
-    el.setPointerCapture(e.pointerId);
+  function setObjectFit(id: string, objectFit: "cover" | "contain") {
+    persist(
+      items.map((i) => (i.id === id ? { ...i, objectFit } : i)),
+    );
+    setFitChooserId(null);
   }
 
   function onItemPointerMove(
@@ -892,8 +1120,9 @@ export function EditableMoodboard({
     }
 
     if (dragRef.current.id !== item.id) return;
-    const bw = boardEl.clientWidth;
-    const bh = boardEl.clientHeight;
+    const boardRect = boardEl.getBoundingClientRect();
+    const bw = Math.max(boardRect.width, 1);
+    const bh = Math.max(boardRect.height, 1);
     const dx = ((e.clientX - dragRef.current.startX) / bw) * 100;
     const dy = ((e.clientY - dragRef.current.startY) / bh) * 100;
     const orig = dragRef.current.orig;
@@ -904,8 +1133,8 @@ export function EditableMoodboard({
         if (dragRef.current?.kind === "move") {
           return {
             ...it,
-            x: snapPct(clamp(orig.x + dx, 0, 100 - it.w), snapOn),
-            y: snapPct(clamp(orig.y + dy, 0, 100 - it.h), snapOn),
+            x: clamp(orig.x + dx, 0, 100 - it.w),
+            y: clamp(orig.y + dy, 0, 100 - it.h),
           };
         }
         if (dragRef.current?.kind === "resize") {
@@ -928,10 +1157,10 @@ export function EditableMoodboard({
           }
           return {
             ...it,
-            x: snapPct(x, snapOn),
-            y: snapPct(y, snapOn),
-            w: Math.max(MIN_W, snapPct(w, snapOn)),
-            h: Math.max(MIN_H, snapPct(h, snapOn)),
+            x,
+            y,
+            w: Math.max(MIN_W, w),
+            h: Math.max(MIN_H, h),
           };
         }
         return it;
@@ -940,17 +1169,24 @@ export function EditableMoodboard({
   }
 
   function onItemPointerUp(e: ReactPointerEvent) {
-    if (!dragRef.current) return;
+    const drag = dragRef.current;
+    if (!drag) return;
     dragRef.current = null;
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     } catch {
       /* ignore */
     }
-    setItems((prev) => {
-      onBoardUpdate?.({ ...board, layout: prev });
-      return prev;
-    });
+    if (
+      drag.kind === "resize" &&
+      drag.orig.type === "image" &&
+      drag.orig.imageUrl
+    ) {
+      // Offer Fill vs Contain whenever an image frame was resized
+      setFitChooserId(drag.id);
+    }
+    // Notify parent after paint — never inside a setState updater (can run during render).
+    onBoardUpdate?.(boardMeta(items));
   }
 
   function updateText(id: string, text: string) {
@@ -962,7 +1198,7 @@ export function EditableMoodboard({
     setError(null);
     try {
       const key = ensureEditKey();
-      const payload = { ...board, layout: items, editKey: key };
+      const payload = { ...boardMeta(items), editKey: key };
       const saved = await api<SavedMoodboard>("/inspo/moodboards", {
         method: "POST",
         body: { payload },
@@ -991,7 +1227,7 @@ export function EditableMoodboard({
     }
     setSaving(true);
     try {
-      const payload = { ...board, layout: items, editKey: key };
+      const payload = { ...boardMeta(items), editKey: key };
       const saved = await api<SavedMoodboard>("/inspo/moodboards", {
         method: "POST",
         body: { payload },
@@ -1035,6 +1271,10 @@ export function EditableMoodboard({
   const sorted = [...items].sort((a, b) => a.z - b.z);
   const cropTarget =
     selected?.type === "image" && selected.imageUrl ? selected : null;
+  // Zoom out → wider canvas (more room). Zoom in → board shrinks in the view.
+  // Keeps aspect-[4/5] height; no arbitrary max-width.
+  const canvasWidthPct = 100 / boardZoom;
+  const shellWidthPct = Math.max(canvasWidthPct, 100);
 
   return (
     <section className="picko-rise space-y-6">
@@ -1116,324 +1356,455 @@ export function EditableMoodboard({
             <p className="text-[0.7rem] tracking-[0.12em] text-muted-foreground uppercase">
               Moodboard tools
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-8 rounded-sm"
-              onClick={() => setUtilsVisible((v) => !v)}
-            >
-              {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
-              {utilsVisible ? "Hide tools" : "Show tools"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center border border-foreground/15"
+                title="Zoom board · ⌘/Ctrl + scroll"
+              >
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                  disabled={boardZoom <= ZOOM_MIN}
+                  aria-label="Zoom out"
+                  onClick={() => nudgeZoom(-ZOOM_STEP)}
+                >
+                  <Minus className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="min-w-[3.25rem] border-x border-foreground/15 px-1.5 text-center text-[0.7rem] font-semibold tabular-nums tracking-wide text-foreground/80 hover:bg-foreground/5"
+                  title="Reset to 100%"
+                  onClick={() => setBoardZoom(1)}
+                >
+                  {Math.round(boardZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                  disabled={boardZoom >= ZOOM_MAX}
+                  aria-label="Zoom in"
+                  onClick={() => nudgeZoom(ZOOM_STEP)}
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8 rounded-sm"
+                onClick={() => setUtilsVisible((v) => !v)}
+              >
+                {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
+                {utilsVisible ? "Hide tools" : "Show tools"}
+              </Button>
+            </div>
           </div>
         )}
 
         {editable && utilsVisible && (
           <div className="shrink-0 border-b border-foreground/10 px-3 py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={addFrame}
-              >
-                <Square />
-                Box
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={onTextTool}
-              >
-                <Type />
-                Text
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`h-9 rounded-sm ${emojisOpen || pendingEmoji ? "border-[var(--signal)]" : ""}`}
-                onClick={() => {
-                  setEmojisOpen((v) => !v);
-                  if (emojisOpen) setPendingEmoji(null);
-                }}
-              >
-                <span className="text-base leading-none">✨</span>
-                Emoji
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={() => pictureInputRef.current?.click()}
-              >
-                <ImagePlus />
-                Picture
-              </Button>
-              <input
-                ref={vectorInputRef}
-                type="file"
-                accept="image/svg+xml,image/png,image/webp"
-                className="sr-only"
-                onChange={onImportVector}
-              />
-              <input
-                ref={pictureInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="sr-only"
-                onChange={onImportPicture}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={bringForward}
-                disabled={!selectedId}
-              >
-                Front
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={duplicateSelected}
-                disabled={!selectedId}
-              >
-                <CopyPlus />
-                Duplicate
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={flipSelected}
-                disabled={
-                  selected?.type !== "image" && selected?.type !== "icon"
-                }
-              >
-                <FlipHorizontal2 />
-                Flip
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`h-9 rounded-sm ${snapOn ? "border-[var(--signal)]" : ""}`}
-                onClick={() => setSnapOn((v) => !v)}
-                title="Snap to grid"
-              >
-                <Grid3x3 />
-                Snap
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={addOutfitZones}
-              >
-                <Layers2 />
-                Zones
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`h-9 rounded-sm ${presetsOpen ? "border-[var(--signal)]" : ""}`}
-                onClick={() => setPresetsOpen((v) => !v)}
-              >
-                Presets
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={removeSelected}
-                disabled={!selectedId}
-              >
-                <Trash2 />
-                Delete
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={openCrop}
-                disabled={!cropTarget}
-                title="Select a picture first"
-              >
-                <Crop />
-                Crop
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 min-w-[7.5rem] rounded-sm"
-                onClick={removeBackground}
-                disabled={
-                  removingBg ||
-                  selected?.type !== "image" ||
-                  !selected.imageUrl
-                }
-                title="Select a picture first — first run downloads a model"
-                aria-busy={removingBg}
-              >
-                {removingBg ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Wand2 />
-                )}
-                {removingBg ? removingBgStatus || "Working…" : "Remove BG"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`h-9 rounded-sm ${showOriginal ? "border-[var(--signal)]" : ""}`}
-                onClick={() => setShowOriginal((v) => !v)}
-                disabled={!selected?.originalImageUrl}
-                title="Toggle original before crop / BG remove"
-              >
-                Before/after
-              </Button>
-              <span className="mx-1 hidden h-5 w-px bg-foreground/15 sm:block" />
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={saveBoard}
-                disabled={saving}
-              >
-                {saving ? <Loader2 className="animate-spin" /> : <Share2 />}
-                Save
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={() => copyShare("view")}
-              >
-                {copied === "view" ? <Check /> : <Copy />}
-                {copied === "view" ? "Copied" : "View link"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={() => copyShare("edit")}
-              >
-                {copied === "edit" ? <Check /> : <Copy />}
-                {copied === "edit" ? "Copied" : "Edit link"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={exportJson}
-              >
-                <Download />
-                JSON
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={() => exportPng("feed")}
-                disabled={!!exporting}
-              >
-                {exporting === "feed" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <ImageDown />
-                )}
-                Feed PNG
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 rounded-sm"
-                onClick={() => exportPng("story")}
-                disabled={!!exporting}
-              >
-                {exporting === "story" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <ImageDown />
-                )}
-                Story PNG
-              </Button>
-            </div>
+            <input
+              ref={vectorInputRef}
+              type="file"
+              accept="image/svg+xml,image/png,image/webp"
+              className="sr-only"
+              onChange={onImportVector}
+            />
+            <input
+              ref={pictureInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              onChange={onImportPicture}
+            />
 
-            {board.tryOnSupported &&
-              selected?.type === "image" &&
-              selected.imageUrl && (
-                <div className="mt-3 border-t border-foreground/10 pt-3">
-                  <InspoTryOnButton
-                    imageUrl={selected.imageUrl}
-                    category={board.garmentCategory}
-                  />
-                </div>
-              )}
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                {canRecolor(selected) ? "Recolor selected" : "Colors"}
-              </span>
-              {palette.map((c) => (
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  ["add", "Add"],
+                  ["edit", "Edit"],
+                  ["image", "Image"],
+                  ["style", "Style"],
+                  ["share", "Share"],
+                ] as const
+              ).map(([id, label]) => (
                 <button
-                  key={c}
+                  key={id}
                   type="button"
-                  title={
-                    canRecolor(selected)
-                      ? `Apply ${c} to selected`
-                      : `Add swatch ${c}`
-                  }
-                  onClick={() => applyColor(c)}
-                  className={`size-7 border transition hover:scale-110 ${
-                    selected &&
-                    (selected.color?.toUpperCase() === c ||
-                      selected.bg?.toUpperCase() === c ||
-                      selected.stroke?.toUpperCase() === c)
-                      ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
-                      : "border-foreground/15"
+                  onClick={() => toggleToolGroup(id)}
+                  className={`h-8 shrink-0 border px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition ${
+                    toolGroup === id
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-foreground/15 text-foreground/70 hover:border-foreground/40 hover:text-foreground"
                   }`}
-                  style={{ backgroundColor: c }}
-                />
+                >
+                  {label}
+                </button>
               ))}
-              <label
-                className="inline-flex h-7 cursor-pointer items-center gap-1.5 border border-foreground/15 px-2 text-[0.7rem] font-medium"
-                title="Pick any color"
-              >
-                <span
-                  className="size-4 border border-foreground/20"
-                  style={{ backgroundColor: pickerColor }}
-                />
-                +
-                <input
-                  type="color"
-                  value={pickerColor}
-                  onChange={onCustomColor}
-                  className="sr-only"
-                />
-              </label>
             </div>
 
-            {presetsOpen && (
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-foreground/10 pt-3">
-                <span className="w-full text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  Aesthetic presets
-                </span>
-                {AESTHETIC_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => runPreset(p.id)}
-                    className="h-8 border border-foreground/15 px-2.5 text-sm hover:border-foreground/40"
-                  >
-                    {p.label}
-                  </button>
-                ))}
+            {toolGroup === "add" && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addFrame}
+                >
+                  <Square />
+                  Box
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={onTextTool}
+                >
+                  <Type />
+                  Text
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${emojisOpen || pendingEmoji ? "border-[var(--signal)]" : ""}`}
+                  onClick={() => {
+                    setEmojisOpen((v) => !v);
+                    if (emojisOpen) setPendingEmoji(null);
+                  }}
+                >
+                  <span className="text-base leading-none">✨</span>
+                  Emoji
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => pictureInputRef.current?.click()}
+                >
+                  <ImagePlus />
+                  Picture
+                </Button>
               </div>
             )}
 
-            {board.references?.length > 0 && (
+            {toolGroup === "edit" && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={selectAll}
+                  disabled={!items.length}
+                  title="Select all (⌘A)"
+                >
+                  <CheckSquare />
+                  Select all
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={bringForward}
+                  disabled={!selectedIds.length}
+                  title="Bring selection to front (])"
+                >
+                  To front
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={duplicateSelected}
+                  disabled={!selectedIds.length}
+                  title="Duplicate (⌘D)"
+                >
+                  <CopyPlus />
+                  Duplicate
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={flipSelected}
+                  disabled={
+                    !selectedIds.some((id) => {
+                      const it = items.find((i) => i.id === id);
+                      return it?.type === "image" || it?.type === "icon";
+                    })
+                  }
+                >
+                  <FlipHorizontal2 />
+                  Flip
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addOutfitZones}
+                >
+                  <Layers2 />
+                  Zones
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={removeSelected}
+                  disabled={!selectedIds.length}
+                  title="Delete (Backspace)"
+                >
+                  <Trash2 />
+                  Delete
+                </Button>
+              </div>
+            )}
+
+            {toolGroup === "image" && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={openCrop}
+                  disabled={!cropTarget}
+                  title="Select a picture first"
+                >
+                  <Crop />
+                  Crop
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 min-w-[7.5rem] rounded-sm"
+                  onClick={removeBackground}
+                  disabled={
+                    removingBg ||
+                    selected?.type !== "image" ||
+                    !selected.imageUrl
+                  }
+                  title="Select a picture first — first run downloads a model"
+                  aria-busy={removingBg}
+                >
+                  {removingBg ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Wand2 />
+                  )}
+                  {removingBg ? removingBgStatus || "Working…" : "Remove BG"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${showOriginal ? "border-[var(--signal)]" : ""}`}
+                  onClick={() => setShowOriginal((v) => !v)}
+                  disabled={!selected?.originalImageUrl}
+                  title="Toggle original before crop / BG remove"
+                >
+                  Before/after
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${
+                    selected?.type === "image" &&
+                    (selected.objectFit ?? "cover") === "cover"
+                      ? "border-[var(--signal)]"
+                      : ""
+                  }`}
+                  disabled={selected?.type !== "image"}
+                  title="Crop to fill the frame"
+                  onClick={() =>
+                    selected?.type === "image" &&
+                    setObjectFit(selected.id, "cover")
+                  }
+                >
+                  Fill
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${
+                    selected?.type === "image" &&
+                    selected.objectFit === "contain"
+                      ? "border-[var(--signal)]"
+                      : ""
+                  }`}
+                  disabled={selected?.type !== "image"}
+                  title="Show the whole image inside the frame"
+                  onClick={() =>
+                    selected?.type === "image" &&
+                    setObjectFit(selected.id, "contain")
+                  }
+                >
+                  Contain
+                </Button>
+                {board.tryOnSupported &&
+                  selected?.type === "image" &&
+                  selected.imageUrl && (
+                    <InspoTryOnButton
+                      imageUrl={selected.imageUrl}
+                      category={board.garmentCategory}
+                    />
+                  )}
+              </div>
+            )}
+
+            {toolGroup === "style" && (
+              <div className="mt-2 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    <Pipette className="size-3.5" />
+                    {canRecolor(selected) ? "Recolor" : "Swatches"}
+                  </span>
+                  {palette.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      title={
+                        canRecolor(selected)
+                          ? `Apply ${c} to selected`
+                          : `Add swatch ${c}`
+                      }
+                      onClick={() => applyColor(c)}
+                      className={`size-7 border transition hover:scale-110 ${
+                        selected &&
+                        (selected.color?.toUpperCase() === c ||
+                          selected.bg?.toUpperCase() === c ||
+                          selected.stroke?.toUpperCase() === c)
+                          ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
+                          : "border-foreground/15"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                  <label
+                    className="inline-flex h-7 cursor-pointer items-center gap-1.5 border border-foreground/15 px-2 text-[0.7rem] font-medium"
+                    title="Pick any color"
+                  >
+                    <span
+                      className="size-4 border border-foreground/20"
+                      style={{ backgroundColor: pickerColor }}
+                    />
+                    +
+                    <input
+                      type="color"
+                      value={pickerColor}
+                      onChange={onCustomColor}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    Presets
+                  </span>
+                  {AESTHETIC_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => runPreset(p.id)}
+                      className="h-8 border border-foreground/15 px-2.5 text-sm hover:border-foreground/40"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                {selected?.type === "text" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                      Font
+                    </span>
+                    {MOODBOARD_FONTS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => applyFont(f.family)}
+                        className={`h-8 border px-2.5 text-sm transition ${
+                          selected.fontFamily === f.family
+                            ? "border-[var(--signal)] text-foreground"
+                            : "border-foreground/15 text-muted-foreground hover:border-foreground/40"
+                        }`}
+                        style={{ fontFamily: f.family }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {toolGroup === "share" && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={saveBoard}
+                  disabled={saving}
+                >
+                  {saving ? <Loader2 className="animate-spin" /> : <Share2 />}
+                  Save
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => copyShare("view")}
+                >
+                  {copied === "view" ? <Check /> : <Copy />}
+                  {copied === "view" ? "Copied" : "View link"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => copyShare("edit")}
+                >
+                  {copied === "edit" ? <Check /> : <Copy />}
+                  {copied === "edit" ? "Copied" : "Edit link"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={exportJson}
+                >
+                  <Download />
+                  JSON
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => exportPng("feed")}
+                  disabled={!!exporting}
+                >
+                  {exporting === "feed" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <ImageDown />
+                  )}
+                  Feed PNG
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => exportPng("story")}
+                  disabled={!!exporting}
+                >
+                  {exporting === "story" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <ImageDown />
+                  )}
+                  Story PNG
+                </Button>
+              </div>
+            )}
+
+            {toolGroup === "add" && board.references?.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-foreground/10 pt-3">
                 <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                   Pin from refs
@@ -1457,7 +1828,7 @@ export function EditableMoodboard({
               </div>
             )}
 
-            {emojisOpen && (
+            {toolGroup === "add" && emojisOpen && (
               <div className="mt-3 flex flex-wrap gap-2 border-t border-foreground/10 pt-3">
                 {MOODBOARD_EMOJIS.map((emoji) => (
                   <button
@@ -1485,63 +1856,73 @@ export function EditableMoodboard({
               </div>
             )}
 
-            {pendingEmoji && (
+            {toolGroup === "add" && pendingEmoji && (
               <p className="mt-2 text-[0.75rem] text-[var(--signal)]">
                 Click anywhere on the board to place {pendingEmoji}
               </p>
             )}
-
-            {selected?.type === "text" && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-foreground/10 pt-3">
-                <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  Font
-                </span>
-                {MOODBOARD_FONTS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => applyFont(f.family)}
-                    className={`h-8 border px-2.5 text-sm transition ${
-                      selected.fontFamily === f.family
-                        ? "border-[var(--signal)] text-foreground"
-                        : "border-foreground/15 text-muted-foreground hover:border-foreground/40"
-                    }`}
-                    style={{ fontFamily: f.family }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-                <span className="text-[0.65rem] text-muted-foreground">
-                  Click Text again to hide
-                </span>
-              </div>
-            )}
-
           </div>
         )}
 
         <div className="relative min-h-0 flex-1">
           {editable && !utilsVisible && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="absolute top-3 right-3 z-40 h-8 rounded-sm bg-[color-mix(in_srgb,var(--mist)_90%,transparent)] backdrop-blur-sm"
-              onClick={() => setUtilsVisible(true)}
-            >
-              <PanelLeftOpen />
-              Tools
-            </Button>
+            <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
+              <div className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--mist)_92%,transparent)] backdrop-blur-sm">
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center text-foreground/70 hover:text-foreground disabled:opacity-40"
+                  disabled={boardZoom <= ZOOM_MIN}
+                  aria-label="Zoom out"
+                  onClick={() => nudgeZoom(-ZOOM_STEP)}
+                >
+                  <Minus className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="min-w-[3.25rem] border-x border-foreground/15 px-1.5 text-center text-[0.7rem] font-semibold tabular-nums"
+                  onClick={() => setBoardZoom(1)}
+                >
+                  {Math.round(boardZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center text-foreground/70 hover:text-foreground disabled:opacity-40"
+                  disabled={boardZoom >= ZOOM_MAX}
+                  aria-label="Zoom in"
+                  onClick={() => nudgeZoom(ZOOM_STEP)}
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-sm bg-[color-mix(in_srgb,var(--mist)_90%,transparent)] backdrop-blur-sm"
+                onClick={() => setUtilsVisible(true)}
+              >
+                <PanelLeftOpen />
+                Tools
+              </Button>
+            </div>
           )}
           <div
             ref={boardScrollRef}
             className="h-full overflow-auto overscroll-contain"
           >
             <div
+              className="flex min-h-full min-w-full justify-center"
+              style={{ width: `${shellWidthPct}%` }}
+            >
+            <div
               ref={boardRef}
-              className={`relative aspect-[4/5] w-full min-h-full select-none bg-[linear-gradient(160deg,#e9ebf0,#dfe3ea_40%,#e6e8ed)] ${
+              className={`relative aspect-[4/5] border shrink-0 select-none bg-[linear-gradient(160deg,#e9ebf0,#dfe3ea_40%,#e6e8ed)] ${
                 pendingEmoji ? "cursor-crosshair" : ""
               }`}
+              style={{
+                width:
+                  canvasWidthPct >= 100 ? "100%" : `${canvasWidthPct}%`,
+              }}
               onPointerDown={onBoardPointerDown}
               onDragOver={(e) => {
                 if (!editable) return;
@@ -1560,7 +1941,7 @@ export function EditableMoodboard({
               }}
             >
               {sorted.map((item) => {
-                const isSelected = selectedId === item.id;
+                const isSelected = selectedIds.includes(item.id);
                 const stroke = item.stroke || item.color || "#0C0E12";
                 const iconSrc =
                   item.type === "icon" &&
@@ -1571,6 +1952,8 @@ export function EditableMoodboard({
                   item.type === "icon" && item.icon && !iconSrc
                     ? item.icon
                     : null;
+                const fit =
+                  item.objectFit === "contain" ? "contain" : "cover";
 
                 return (
                   <div
@@ -1591,6 +1974,9 @@ export function EditableMoodboard({
                       width: `${item.w}%`,
                       height: `${item.h}%`,
                       zIndex: item.z,
+                      transform: item.rotate
+                        ? `rotate(${item.rotate}deg)`
+                        : undefined,
                       cursor: pendingEmoji
                         ? "crosshair"
                         : editable
@@ -1609,7 +1995,9 @@ export function EditableMoodboard({
                                   item.type === "arrow" ||
                                   item.type === "icon"
                                 ? "transparent"
-                                : undefined,
+                                : item.type === "image" && fit === "contain"
+                                  ? "#e9ebf0"
+                                  : undefined,
                       border:
                         item.type === "frame" && item.zone
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
@@ -1621,23 +2009,77 @@ export function EditableMoodboard({
                     onPointerCancel={onItemPointerUp}
                   >
                     {item.type === "image" && item.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={mediaDisplayUrl(
-                          showOriginal &&
-                            isSelected &&
-                            item.originalImageUrl
-                            ? item.originalImageUrl
-                            : item.imageUrl,
-                        )}
-                        alt={item.label || ""}
-                        className="pointer-events-none h-full w-full object-cover"
-                        style={{
-                          transform: item.flipX ? "scaleX(-1)" : undefined,
-                        }}
-                        draggable={false}
-                      />
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={mediaDisplayUrl(
+                            showOriginal &&
+                              isSelected &&
+                              item.originalImageUrl
+                              ? item.originalImageUrl
+                              : item.imageUrl,
+                          )}
+                          alt={item.label || ""}
+                          className={`h-full w-full ${
+                            fit === "contain"
+                              ? "object-contain"
+                              : "object-cover"
+                          }`}
+                          style={{
+                            transform: item.flipX ? "scaleX(-1)" : undefined,
+                          }}
+                          draggable={false}
+                        />
+                      </div>
                     )}
+                    {editable &&
+                      !pendingEmoji &&
+                      item.type !== "line" &&
+                      item.type !== "arrow" &&
+                      EDGE_HIT_ZONES.map(({ edge, className }) => (
+                        <div
+                          key={edge}
+                          role="presentation"
+                          className={`absolute z-20 touch-none ${className}`}
+                          onPointerDown={(e) =>
+                            onEdgeHitPointerDown(e, item, edge)
+                          }
+                        />
+                      ))}
+                    {fitChooserId === item.id &&
+                      item.type === "image" &&
+                      editable && (
+                        <div
+                          className="absolute bottom-2 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 border border-foreground/15 bg-[color-mix(in_srgb,var(--mist)_94%,transparent)] px-1.5 py-1 shadow-sm backdrop-blur-sm"
+                          onPointerDown={(ev) => ev.stopPropagation()}
+                        >
+                          <span className="px-1 text-[0.6rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                            Fit
+                          </span>
+                          <button
+                            type="button"
+                            className={`h-7 px-2 text-[0.7rem] font-medium ${
+                              fit === "cover"
+                                ? "bg-foreground text-background"
+                                : "border border-foreground/15 hover:border-foreground/40"
+                            }`}
+                            onClick={() => setObjectFit(item.id, "cover")}
+                          >
+                            Fill
+                          </button>
+                          <button
+                            type="button"
+                            className={`h-7 px-2 text-[0.7rem] font-medium ${
+                              fit === "contain"
+                                ? "bg-foreground text-background"
+                                : "border border-foreground/15 hover:border-foreground/40"
+                            }`}
+                            onClick={() => setObjectFit(item.id, "contain")}
+                          >
+                            Contain
+                          </button>
+                        </div>
+                      )}
                     {item.type === "frame" && item.zone && item.label && (
                       <p className="pointer-events-none absolute left-2 top-2 rounded-[2px] bg-[color-mix(in_srgb,var(--mist)_88%,transparent)] px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-[0.14em] text-foreground/55 uppercase">
                         {item.label}
@@ -1740,6 +2182,7 @@ export function EditableMoodboard({
                 );
               })}
             </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1756,7 +2199,7 @@ export function EditableMoodboard({
         />
       )}
 
-      {board.shopMatches?.length > 0 && (
+      {(board.shopMatches?.length ?? 0) > 0 && (
         <div className="border-t border-foreground/10 pt-8">
           <h3 className="font-display text-2xl font-semibold tracking-tight">
             Shop matches

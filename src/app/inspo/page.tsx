@@ -47,6 +47,14 @@ function slidesFrom(resolved: ResolveResult): string[] {
   return list;
 }
 
+/** API titles are capped at 200 (Instagram captions often exceed that). */
+function clipTitle(title: string | null | undefined): string | undefined {
+  if (!title) return undefined;
+  const t = title.trim();
+  if (!t) return undefined;
+  return t.length > 200 ? `${t.slice(0, 197).trimEnd()}…` : t;
+}
+
 export default function InspoPage() {
   const [url, setUrl] = useState("");
   const [aesthetic, setAesthetic] =
@@ -163,11 +171,11 @@ export default function InspoPage() {
         auth: false,
         body: {
           aesthetic,
-          title: refs[0]?.title ?? undefined,
+          title: clipTitle(refs[0]?.title),
           source: refs[0]?.source,
           references: refs.map((r) => ({
             imageUrl: r.selected,
-            title: r.title ?? undefined,
+            title: clipTitle(r.title),
             source: r.source,
           })),
         },

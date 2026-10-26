@@ -81,7 +81,7 @@ export const AESTHETIC_PRESETS: AestheticPreset[] = [
 ];
 
 export const OUTFIT_ZONES: {
-  id: MoodboardLayoutItem["zone"];
+  id: NonNullable<MoodboardLayoutItem["zone"]>;
   label: string;
   x: number;
   y: number;
@@ -90,10 +90,11 @@ export const OUTFIT_ZONES: {
   /** Kept for legacy; zones render as outline guides, not filled panels. */
   bg: string;
 }[] = [
-  { id: "top", label: "Top", x: 6, y: 6, w: 42, h: 36, bg: "transparent" },
-  { id: "bottom", label: "Bottom", x: 52, y: 6, w: 42, h: 36, bg: "transparent" },
-  { id: "shoes", label: "Shoes", x: 6, y: 48, w: 42, h: 28, bg: "transparent" },
-  { id: "bag", label: "Bag", x: 52, y: 48, w: 42, h: 28, bg: "transparent" },
+  { id: "top", label: "Top", x: 4, y: 4, w: 44, h: 28, bg: "transparent" },
+  { id: "bottom", label: "Bottom", x: 52, y: 4, w: 44, h: 28, bg: "transparent" },
+  { id: "layer", label: "Layer", x: 4, y: 36, w: 44, h: 26, bg: "transparent" },
+  { id: "shoes", label: "Shoes", x: 52, y: 36, w: 44, h: 26, bg: "transparent" },
+  { id: "bag", label: "Bag", x: 28, y: 66, w: 44, h: 28, bg: "transparent" },
 ];
 
 export function applyAestheticPreset(

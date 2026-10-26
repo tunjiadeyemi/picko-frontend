@@ -154,11 +154,19 @@ export function CropImageDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-5 py-4">
+        <div className="flex justify-center px-5 py-4">
+          {/*
+            Size the stage to the image’s real aspect inside the modal.
+            w-full + max-height alone makes a “fat” box; object-fill then stretches.
+          */}
           <div
             ref={stageRef}
-            className="relative mx-auto w-full max-h-[min(56dvh,28rem)] overflow-hidden bg-[#dfe3ea] select-none"
-            style={{ aspectRatio: `${aspect}` }}
+            className="relative max-h-[min(56dvh,28rem)] max-w-full overflow-hidden bg-[#dfe3ea] select-none"
+            style={{
+              aspectRatio: `${aspect}`,
+              width: `min(100%, calc(min(56dvh, 28rem) * ${aspect}))`,
+              height: "auto",
+            }}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -167,7 +175,7 @@ export function CropImageDialog({
             <img
               src={imageUrl}
               alt="Crop preview"
-              className="pointer-events-none h-full w-full object-fill"
+              className="pointer-events-none h-full w-full object-contain"
               draggable={false}
               onLoad={(e) => {
                 const { naturalWidth: w, naturalHeight: h } = e.currentTarget;

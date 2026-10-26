@@ -67,6 +67,19 @@ export type ShopMatch = {
 };
 
 export type OutfitZone = "top" | "bottom" | "shoes" | "bag";
+export type OutfitSlot = OutfitZone | "layer";
+export type CollageDensity = "sparse" | "editorial" | "scrapbook";
+export type SeasonFilter = "any" | "warm" | "evening" | "rain";
+
+/** Saved outfit look snapshot within one moodboard. */
+export type MoodboardLook = {
+  id: string;
+  name: string;
+  layout: MoodboardLayoutItem[];
+  vibeTags?: string[];
+  season?: SeasonFilter;
+  createdAt: string;
+};
 
 /** Freeform editor item — positions are % of the board (0–100). */
 export type MoodboardLayoutItem = {
@@ -94,8 +107,19 @@ export type MoodboardLayoutItem = {
   fontFamily?: string;
   /** Mirror image horizontally */
   flipX?: boolean;
-  /** Outfit zone tag */
-  zone?: OutfitZone;
+  /** Degrees; used for scrapbook / editorial tilt */
+  rotate?: number;
+  /** How the image fills its frame after resize (default cover) */
+  objectFit?: "cover" | "contain";
+  /** Outfit zone guide frame */
+  zone?: OutfitSlot;
+  /** Piece assigned to an outfit slot */
+  slot?: OutfitSlot;
+  /** Styling note linked to another item */
+  linkedToId?: string;
+  isStickyNote?: boolean;
+  /** Hero/cover image for captioned export */
+  isCover?: boolean;
 };
 
 export type MoodboardResult = {
@@ -120,6 +144,14 @@ export type MoodboardResult = {
   editKey?: string;
   /** Editable freeform layout; if missing, editor seeds from tiles */
   layout?: MoodboardLayoutItem[];
+  /** Named looks saved on this board */
+  looks?: MoodboardLook[];
+  activeLookId?: string;
+  vibeTags?: string[];
+  season?: SeasonFilter;
+  density?: CollageDensity;
+  /** Cover / caption for IG-style export */
+  coverCaption?: string;
 };
 
 export type SavedMoodboard = {
