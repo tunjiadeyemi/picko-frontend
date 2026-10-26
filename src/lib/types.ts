@@ -35,7 +35,7 @@ export type Product = {
 export type TryOnResult = {
   id: string;
   userId: string;
-  productId: string;
+  productId: string | null;
   resultObjectKey: string | null;
   resultUrl?: string | null;
   status: "pending" | "succeeded" | "failed";
@@ -45,9 +45,7 @@ export type TryOnResult = {
 
 export type ResolveResult = {
   source: "product" | "instagram" | "twitter" | "image" | "unknown";
-  /** Selected / primary slide */
   imageUrl: string;
-  /** All slides when the post is a carousel (or multi-photo tweet) */
   images?: string[];
   title: string | null;
   pageUrl: string;
@@ -57,7 +55,16 @@ export type ResolveResult = {
 export type MoodboardTile =
   | { kind: "garment"; label: string; imageUrl: string }
   | { kind: "swatch"; label: string; color: string }
-  | { kind: "tip" | "wear_with" | "occasion"; label: string; body: string };
+  | { kind: "tip" | "wear_with" | "occasion" | "describe"; label: string; body: string };
+
+export type ShopMatch = {
+  id: string;
+  title: string;
+  productType: string;
+  priceCents: number;
+  currency: string;
+  imageUrl: string | null;
+};
 
 export type MoodboardResult = {
   title: string;
@@ -66,5 +73,21 @@ export type MoodboardResult = {
   imageUrl: string;
   palette: string[];
   tiles: MoodboardTile[];
+  description: string;
+  garmentCategory: "upper_body" | "lower_body" | "dresses" | "accessory";
+  tryOnSupported: boolean;
+  shopMatches: ShopMatch[];
+  references: Array<{
+    imageUrl: string;
+    title: string | null;
+    source: string;
+  }>;
   tryOnHint: string;
+  shareSlug?: string;
+};
+
+export type SavedMoodboard = {
+  id: string;
+  shareSlug: string;
+  sharePath: string;
 };

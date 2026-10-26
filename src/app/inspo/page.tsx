@@ -6,11 +6,14 @@ import {
   ArrowLeft,
   Loader2,
   Link2,
+  Plus,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
 import type { MoodboardResult, ResolveResult } from "@/lib/types";
+import { MoodboardView } from "@/components/MoodboardView";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,8 +29,16 @@ const AESTHETICS = [
   { value: "evening", label: "Evening" },
 ] as const;
 
-function slidesFrom(resolved: ResolveResult | null): string[] {
-  if (!resolved) return [];
+type RefDraft = {
+  id: string;
+  imageUrl: string;
+  title: string | null;
+  source: ResolveResult["source"];
+  slides: string[];
+  selected: string;
+};
+
+function slidesFrom(resolved: ResolveResult): string[] {
   const list = resolved.images?.length
     ? resolved.images
     : resolved.imageUrl
@@ -43,75 +54,108 @@ export default function InspoPage() {
   const [loading, setLoading] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resolved, setResolved] = useState<ResolveResult | null>(null);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [refs, setRefs] = useState<RefDraft[]>([]);
+  const [pendingSlides, setPendingSlides] = useState<{
+    resolve: ResolveResult;
+    slides: string[];
+    selected: string;
+  } | null>(null);
   const [board, setBoard] = useState<MoodboardResult | null>(null);
 
-  const slides = useMemo(() => slidesFrom(resolved), [resolved]);
-  const isCarousel = slides.length > 1;
+  const canBuild = refs.length > 0;
 
-  async function buildMoodboard(imageUrl: string, meta: ResolveResult) {
-    const mood = await api<MoodboardResult>("/inspo/moodboard", {
+  async function resolveUrl(raw: string) {
+    const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
       method: "POST",
-      body: {
-        imageUrl,
-        title: meta.title,
-        aesthetic,
-        source: meta.source,
-      },
+      body: { url: raw },
       auth: false,
     });
-    setBoard(mood);
+    const list = slidesFrom(resolvedRes);
+    const primary = resolvedRes.imageUrl || list[0];
+    if (!primary) throw new Error("No image found");
+    return { resolvedRes, list, primary };
   }
 
-  async function runFromUrl(e: FormEvent) {
+  async function onResolve(e: FormEvent) {
     e.preventDefault();
     setResolving(true);
     setLoading(true);
     setError(null);
     setBoard(null);
-    setResolved(null);
-    setSelectedImage(null);
+    setPendingSlides(null);
     try {
-      const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
-        method: "POST",
-        body: { url },
-        auth: false,
-      });
-      setResolved(resolvedRes);
-      const list = slidesFrom(resolvedRes);
-      const primary = resolvedRes.imageUrl || list[0];
-      setSelectedImage(primary);
-
-      // Single image → build immediately. Carousel → wait for slide pick.
-      if (list.length <= 1 && primary) {
-        await buildMoodboard(primary, resolvedRes);
+      const { resolvedRes, list, primary } = await resolveUrl(url);
+      if (list.length > 1) {
+        setPendingSlides({
+          resolve: resolvedRes,
+          slides: list,
+          selected: primary,
+        });
+      } else {
+        addRef(resolvedRes, primary, list);
+        setUrl("");
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError(err instanceof Error ? err.message : "Something went wrong");
-      }
+      setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setResolving(false);
       setLoading(false);
     }
   }
 
-  async function generateFromSelected() {
-    if (!resolved || !selectedImage) return;
+  function addRef(
+    resolvedRes: ResolveResult,
+    selected: string,
+    slides: string[],
+  ) {
+    setRefs((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        imageUrl: selected,
+        title: resolvedRes.title,
+        source: resolvedRes.source,
+        slides,
+        selected,
+      },
+    ]);
+  }
+
+  function confirmPendingSlide() {
+    if (!pendingSlides) return;
+    addRef(
+      pendingSlides.resolve,
+      pendingSlides.selected,
+      pendingSlides.slides,
+    );
+    setPendingSlides(null);
+    setUrl("");
+  }
+
+  async function buildBoard() {
+    if (!refs.length) return;
     setLoading(true);
     setError(null);
     setBoard(null);
     try {
-      await buildMoodboard(selectedImage, resolved);
+      const mood = await api<MoodboardResult>("/inspo/moodboard", {
+        method: "POST",
+        auth: false,
+        body: {
+          aesthetic,
+          title: refs[0]?.title ?? undefined,
+          source: refs[0]?.source,
+          references: refs.map((r) => ({
+            imageUrl: r.selected,
+            title: r.title ?? undefined,
+            source: r.source,
+          })),
+        },
+      });
+      setBoard(mood);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError(err instanceof Error ? err.message : "Something went wrong");
-      }
+      if (err instanceof ApiError) setError(err.message);
+      else setError(err instanceof Error ? err.message : "Build failed");
     } finally {
       setLoading(false);
     }
@@ -126,8 +170,6 @@ export default function InspoPage() {
     setLoading(true);
     setError(null);
     setBoard(null);
-    setResolved(null);
-    setSelectedImage(null);
     try {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
@@ -136,6 +178,7 @@ export default function InspoPage() {
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
       const imageBase64 = btoa(binary);
+      // Upload path builds a full board from one image; also stash as a ref
       const mood = await api<MoodboardResult>("/inspo/moodboard/upload", {
         method: "POST",
         auth: false,
@@ -146,22 +189,28 @@ export default function InspoPage() {
           aesthetic,
         },
       });
+      setRefs([
+        {
+          id: crypto.randomUUID(),
+          imageUrl: mood.imageUrl,
+          title: mood.title,
+          source: "image",
+          slides: [mood.imageUrl],
+          selected: mood.imageUrl,
+        },
+      ]);
       setBoard(mood);
-      setResolved({
-        source: "image",
-        imageUrl: mood.imageUrl,
-        images: [mood.imageUrl],
-        title: mood.title,
-        pageUrl: "",
-        warnings: ["Uploaded from your device"],
-      });
-      setSelectedImage(mood.imageUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setLoading(false);
     }
   }
+
+  const pendingIsCarousel = useMemo(
+    () => (pendingSlides?.slides.length ?? 0) > 1,
+    [pendingSlides],
+  );
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-12 md:px-6 md:py-16">
@@ -181,29 +230,28 @@ export default function InspoPage() {
           Style inspo
         </h1>
         <p className="mt-4 text-muted-foreground leading-relaxed">
-          Paste a product, Instagram, or X link — or drop a photo — and get a
-          moodboard for how to wear it. Carousel posts let you pick a slide.
+          Paste links or upload photos — stack multiple references, then build a
+          board with outfit notes, shop matches, share/export, and try-on.
         </p>
       </header>
 
       <form
-        onSubmit={runFromUrl}
+        onSubmit={onResolve}
         className="picko-rise-delay-1 mt-10 max-w-2xl space-y-5 border-t border-foreground/10 pt-8"
       >
         <div className="space-y-2">
-          <Label htmlFor="url">URL</Label>
+          <Label htmlFor="url">Add a reference URL</Label>
           <Input
             id="url"
             type="url"
             placeholder="https://www.instagram.com/p/… or product link"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            required
             className="h-11 rounded-sm bg-card/70"
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="aesthetic">Aesthetic</Label>
+          <Label>Aesthetic</Label>
           <div className="flex flex-wrap gap-2">
             {AESTHETICS.map((a) => (
               <button
@@ -224,18 +272,18 @@ export default function InspoPage() {
         <div className="flex flex-wrap gap-3 pt-2">
           <Button
             type="submit"
-            disabled={loading || !url.trim()}
+            disabled={resolving || !url.trim() || refs.length >= 6}
             className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
           >
-            {resolving || (loading && !isCarousel) ? (
+            {resolving ? (
               <>
                 <Loader2 className="animate-spin" />
-                {resolving ? "Resolving…" : "Building…"}
+                Resolving…
               </>
             ) : (
               <>
-                <Sparkles />
-                Resolve link
+                <Plus />
+                Add reference
               </>
             )}
           </Button>
@@ -258,180 +306,133 @@ export default function InspoPage() {
         {error && (
           <Alert variant="destructive">
             <AlertTitle>Couldn’t build inspo</AlertTitle>
-            <AlertDescription>
-              {error}
-              <span className="mt-1 block text-muted-foreground">
-                Private or blocked social posts often fail — use Upload image
-                instead. Instagram carousels need a session cookie on the API
-                for all slides.
-              </span>
-            </AlertDescription>
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
       </form>
 
-      {resolved && (
-        <div className="mt-8 space-y-4">
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Link2 className="size-4" />
-            Source:{" "}
-            <span className="font-medium text-foreground">{resolved.source}</span>
-            {isCarousel && (
-              <span className="font-medium text-[var(--signal)]">
-                · {slides.length} slides
-              </span>
-            )}
-            {resolved.warnings?.length > 0 && (
-              <span>· {resolved.warnings.join(" · ")}</span>
-            )}
-          </p>
-
-          {isCarousel && (
-            <section className="picko-rise space-y-4 border border-foreground/10 bg-card/40 p-4 md:p-5">
-              <div>
-                <h2 className="text-sm font-semibold tracking-wide uppercase">
-                  Pick a slide
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  This Instagram/X post has multiple images. Choose the garment
-                  shot to style.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                {slides.map((src, i) => {
-                  const active = selectedImage === src;
-                  return (
-                    <button
-                      key={`${src}-${i}`}
-                      type="button"
-                      onClick={() => setSelectedImage(src)}
-                      className={`relative overflow-hidden border text-left transition ${
-                        active
-                          ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
-                          : "border-foreground/10 hover:border-foreground/30"
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={mediaDisplayUrl(src)}
-                        alt={`Slide ${i + 1}`}
-                        className="aspect-square w-full object-cover"
-                      />
-                      <span className="absolute left-2 top-2 bg-black/70 px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-wide text-white uppercase">
-                        {i + 1}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <Button
-                type="button"
-                onClick={generateFromSelected}
-                disabled={loading || !selectedImage}
-                className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="animate-spin" />
-                    Building…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles />
-                    Generate from slide
-                  </>
-                )}
-              </Button>
-            </section>
-          )}
-        </div>
-      )}
-
-      {board && (
-        <section className="picko-rise mt-12">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-foreground/10 pb-6">
-            <div>
-              <h2 className="font-display text-3xl font-semibold tracking-tight md:text-4xl">
-                {board.title}
-              </h2>
-              <p className="mt-2 text-[0.7rem] tracking-[0.16em] text-muted-foreground uppercase">
-                Aesthetic · {board.aesthetic}
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              {board.palette.map((c) => (
-                <span
-                  key={c}
-                  title={c}
-                  className="size-7 border border-foreground/10"
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </div>
+      {pendingIsCarousel && pendingSlides && (
+        <section className="mt-8 space-y-4 border border-foreground/10 bg-card/40 p-4 md:p-5">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide uppercase">
+              Pick a slide
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              This post has {pendingSlides.slides.length} images. Choose one to
+              add as a reference.
+            </p>
           </div>
-
-          <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
-            {board.tiles.map((tile, i) => {
-              if (tile.kind === "garment") {
-                return (
-                  <div
-                    key={`g-${i}`}
-                    className="mb-4 break-inside-avoid overflow-hidden bg-muted"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={mediaDisplayUrl(tile.imageUrl)}
-                      alt={tile.label}
-                      className="w-full object-cover"
-                    />
-                    <p className="px-3 py-2.5 text-sm font-medium">
-                      {tile.label}
-                    </p>
-                  </div>
-                );
-              }
-              if (tile.kind === "swatch") {
-                return (
-                  <div
-                    key={`s-${i}`}
-                    className="mb-4 break-inside-avoid overflow-hidden border border-foreground/10"
-                  >
-                    <div
-                      className="aspect-[4/3] w-full"
-                      style={{ backgroundColor: tile.color }}
-                    />
-                    <div className="px-3 py-2.5 text-sm">
-                      <p className="font-medium">{tile.label}</p>
-                      <p className="text-muted-foreground">{tile.color}</p>
-                    </div>
-                  </div>
-                );
-              }
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {pendingSlides.slides.map((src, i) => {
+              const active = pendingSlides.selected === src;
               return (
-                <div
-                  key={`t-${i}`}
-                  className="mb-4 break-inside-avoid border border-foreground/10 bg-card/60 px-4 py-3"
+                <button
+                  key={`${src}-${i}`}
+                  type="button"
+                  onClick={() =>
+                    setPendingSlides((p) => (p ? { ...p, selected: src } : p))
+                  }
+                  className={`relative overflow-hidden border text-left transition ${
+                    active
+                      ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
+                      : "border-foreground/10 hover:border-foreground/30"
+                  }`}
                 >
-                  <p className="text-[0.65rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                    {tile.label}
-                  </p>
-                  <p className="mt-1.5 text-sm leading-snug">{tile.body}</p>
-                </div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={mediaDisplayUrl(src)}
+                    alt={`Slide ${i + 1}`}
+                    className="aspect-square w-full object-cover"
+                  />
+                  <span className="absolute left-2 top-2 bg-black/70 px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-wide text-white uppercase">
+                    {i + 1}
+                  </span>
+                </button>
               );
             })}
           </div>
-
-          <p className="mt-10 max-w-xl text-sm text-muted-foreground">
-            {board.tryOnHint}{" "}
-            <Link href="/settings" className="picko-underline text-foreground">
-              Settings
-            </Link>{" "}
-            ·{" "}
-            <Link href="/products" className="picko-underline text-foreground">
-              Shop
-            </Link>
-          </p>
+          <Button
+            type="button"
+            onClick={confirmPendingSlide}
+            className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
+          >
+            <Plus />
+            Add this slide
+          </Button>
         </section>
+      )}
+
+      {refs.length > 0 && (
+        <section className="mt-10 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-2xl font-semibold tracking-tight">
+                References ({refs.length}/6)
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Stack looks, then generate one board.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={buildBoard}
+              disabled={!canBuild || loading}
+              className="h-11 rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="animate-spin" />
+                  Building…
+                </>
+              ) : (
+                <>
+                  <Sparkles />
+                  Generate moodboard
+                </>
+              )}
+            </Button>
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {refs.map((r) => (
+              <li
+                key={r.id}
+                className="flex gap-3 border border-foreground/10 bg-card/50 p-2"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={mediaDisplayUrl(r.selected)}
+                  alt=""
+                  className="size-20 shrink-0 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {r.title || "Reference"}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                    <Link2 className="size-3" />
+                    {r.source}
+                  </p>
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() =>
+                      setRefs((prev) => prev.filter((x) => x.id !== r.id))
+                    }
+                  >
+                    <Trash2 className="size-3" />
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {board && (
+        <div className="mt-14">
+          <MoodboardView board={board} onBoardUpdate={setBoard} />
+        </div>
       )}
     </main>
   );
