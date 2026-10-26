@@ -241,7 +241,7 @@ export default function InspoPage() {
   );
 
   return (
-    <main className="mx-auto max-w-full px-4 py-12 md:px-6 md:py-16">
+    <main className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
       <Link
         href="/"
         className="picko-underline mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"

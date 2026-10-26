@@ -19,38 +19,38 @@ type Slot = {
   rotate?: number;
 };
 
-/** Editorial collage slots — hero first, supporting shots overlap. */
+/** Compact editorial slots — small enough to rearrange without endless resize. */
 const IMAGE_SLOTS: Record<number, Slot[]> = {
-  1: [{ x: 6, y: 5, w: 54, h: 72, z: 4 }],
+  1: [{ x: 10, y: 8, w: 32, h: 42, z: 4 }],
   2: [
-    { x: 3, y: 4, w: 50, h: 64, z: 4 },
-    { x: 48, y: 16, w: 44, h: 58, z: 7, rotate: -2.2 },
+    { x: 8, y: 8, w: 28, h: 36, z: 4 },
+    { x: 40, y: 14, w: 26, h: 34, z: 7, rotate: -2.2 },
   ],
   3: [
-    { x: 2, y: 3, w: 48, h: 58, z: 4 },
-    { x: 48, y: 6, w: 42, h: 42, z: 6, rotate: 1.8 },
-    { x: 30, y: 46, w: 44, h: 46, z: 9, rotate: -2.6 },
+    { x: 6, y: 6, w: 26, h: 34, z: 4 },
+    { x: 36, y: 8, w: 24, h: 28, z: 6, rotate: 1.8 },
+    { x: 24, y: 38, w: 26, h: 32, z: 9, rotate: -2.6 },
   ],
   4: [
-    { x: 2, y: 2, w: 44, h: 50, z: 4 },
-    { x: 42, y: 5, w: 38, h: 38, z: 6, rotate: 2 },
-    { x: 6, y: 48, w: 36, h: 42, z: 7, rotate: -1.8 },
-    { x: 48, y: 44, w: 40, h: 46, z: 8, rotate: 1.2 },
+    { x: 5, y: 5, w: 24, h: 30, z: 4 },
+    { x: 32, y: 6, w: 22, h: 26, z: 6, rotate: 2 },
+    { x: 8, y: 40, w: 22, h: 28, z: 7, rotate: -1.8 },
+    { x: 36, y: 38, w: 24, h: 30, z: 8, rotate: 1.2 },
   ],
   5: [
-    { x: 2, y: 2, w: 40, h: 46, z: 4 },
-    { x: 40, y: 3, w: 34, h: 34, z: 5, rotate: 1.5 },
-    { x: 68, y: 18, w: 28, h: 32, z: 6, rotate: -2 },
-    { x: 4, y: 46, w: 34, h: 40, z: 7, rotate: -1.2 },
-    { x: 42, y: 48, w: 38, h: 42, z: 9, rotate: 2.4 },
+    { x: 4, y: 4, w: 22, h: 28, z: 4 },
+    { x: 28, y: 5, w: 20, h: 24, z: 5, rotate: 1.5 },
+    { x: 52, y: 10, w: 18, h: 22, z: 6, rotate: -2 },
+    { x: 6, y: 38, w: 20, h: 26, z: 7, rotate: -1.2 },
+    { x: 32, y: 40, w: 22, h: 28, z: 9, rotate: 2.4 },
   ],
   6: [
-    { x: 2, y: 2, w: 36, h: 40, z: 4 },
-    { x: 36, y: 4, w: 32, h: 34, z: 5, rotate: 1.6 },
-    { x: 66, y: 8, w: 28, h: 30, z: 6, rotate: -2.2 },
-    { x: 4, y: 42, w: 30, h: 36, z: 7, rotate: -1 },
-    { x: 34, y: 44, w: 34, h: 38, z: 8, rotate: 2 },
-    { x: 66, y: 46, w: 28, h: 34, z: 9, rotate: -1.5 },
+    { x: 4, y: 4, w: 20, h: 26, z: 4 },
+    { x: 26, y: 5, w: 18, h: 22, z: 5, rotate: 1.6 },
+    { x: 48, y: 6, w: 18, h: 22, z: 6, rotate: -2.2 },
+    { x: 6, y: 36, w: 18, h: 24, z: 7, rotate: -1 },
+    { x: 28, y: 38, w: 20, h: 26, z: 8, rotate: 2 },
+    { x: 52, y: 40, w: 18, h: 24, z: 9, rotate: -1.5 },
   ],
 };
 
@@ -82,7 +82,12 @@ function fontForAesthetic(aesthetic: string): string {
 
 /** Seed a freeform layout from generated moodboard tiles. */
 export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
-  if (board.layout?.length) return board.layout.map((i) => ({ ...i }));
+  if (board.layout?.length) {
+    // Drop legacy full-bleed wash frames (they stole clicks as a huge blue box).
+    return board.layout
+      .filter((i) => !isDecorativeItem(i))
+      .map((i) => ({ ...i }));
+  }
 
   const items: MoodboardLayoutItem[] = [];
   let z = 1;
@@ -111,41 +116,16 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
   const density = resolveDensity(board, images.length);
   const slots = IMAGE_SLOTS[n] ?? IMAGE_SLOTS[3]!;
   const displayFont = fontForAesthetic(board.aesthetic);
-  const hero = board.palette[0] ?? "#E6E8ED";
   const accent = board.palette[1] ?? "#C4A574";
 
-  // Soft color wash behind the collage (not a card — atmosphere)
-  items.push({
-    id: id(),
-    type: "frame",
-    x: 0,
-    y: 0,
-    w: 100,
-    h: 100,
-    z: z++,
-    bg: `color-mix(in srgb, ${hero} 18%, #e9ebf0)`,
-  });
-
-  // Accent panel strip for single / sparse boards
-  if (density === "sparse" && swatches[0]) {
-    items.push({
-      id: id(),
-      type: "frame",
-      x: 64,
-      y: 0,
-      w: 36,
-      h: 100,
-      z: z++,
-      bg: `color-mix(in srgb, ${hero} 55%, #f3f4f7)`,
-    });
-  }
+  // Board wash lives on the canvas CSS — not a selectable full-bleed frame.
 
   images.forEach((img, i) => {
     const slot = slots[i] ?? {
-      x: 8 + (i % 3) * 28,
-      y: 8 + Math.floor(i / 3) * 36,
-      w: 26,
-      h: 32,
+      x: 8 + (i % 3) * 22,
+      y: 8 + Math.floor(i / 3) * 28,
+      w: 20,
+      h: 26,
       z: 5 + i,
     };
     const rotate =
@@ -170,16 +150,14 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     });
   });
 
-  // Compact swatch chips — not a tall column of giant blocks
-  const chipW = density === "sparse" ? 14 : 11;
-  const chipH = density === "sparse" ? 10 : 8;
+  const chipW = 8;
+  const chipH = 6;
   swatches.slice(0, 5).forEach((s, i) => {
-    const alongBottom = density !== "sparse";
     items.push({
       id: id(),
       type: "swatch",
-      x: alongBottom ? 4 + i * (chipW + 1.5) : 70,
-      y: alongBottom ? 92 : 8 + i * (chipH + 2),
+      x: 72 + (i % 2) * 10,
+      y: 8 + Math.floor(i / 2) * 8,
       w: chipW,
       h: chipH,
       z: z++,
@@ -189,15 +167,14 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     });
   });
 
-  // Title / pull-quote
   const titleText = shortLabel(board.title, 48) || "Moodboard";
   items.push({
     id: id(),
     type: "text",
-    x: density === "sparse" ? 68 : images.length === 1 ? 58 : 4,
-    y: density === "sparse" ? 8 : images.length >= 3 ? 2 : 68,
-    w: density === "sparse" ? 28 : images.length >= 3 ? 44 : 40,
-    h: density === "sparse" ? 16 : 12,
+    x: density === "sparse" ? 68 : 62,
+    y: density === "sparse" ? 8 : 48,
+    w: 30,
+    h: 10,
     z: 20,
     label: board.aesthetic !== "auto" ? board.aesthetic : "Look",
     text: titleText,
@@ -207,30 +184,26 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     rotate: density === "scrapbook" ? -1.5 : undefined,
   });
 
-  // Sticky-style notes from tips / wear-with (skip the long describe dump)
   const notes = texts
     .filter((t) => t.kind !== "describe")
-    .slice(0, density === "scrapbook" ? 4 : 3);
+    .slice(0, density === "scrapbook" ? 3 : 2);
 
   const noteSlots: Slot[] =
     density === "sparse"
       ? [
-          { x: 68, y: 28, w: 28, h: 18 },
-          { x: 68, y: 50, w: 28, h: 16 },
-          { x: 68, y: 70, w: 28, h: 16 },
+          { x: 68, y: 28, w: 26, h: 14 },
+          { x: 68, y: 46, w: 26, h: 12 },
         ]
       : [
-          { x: 72, y: 52, w: 24, h: 16, rotate: 2.5 },
-          { x: 2, y: 78, w: 26, h: 14, rotate: -2 },
-          { x: 58, y: 78, w: 28, h: 14, rotate: 1.2 },
-          { x: 74, y: 28, w: 22, h: 14, rotate: -3 },
+          { x: 68, y: 62, w: 26, h: 12, rotate: 2.5 },
+          { x: 6, y: 72, w: 24, h: 12, rotate: -2 },
+          { x: 36, y: 74, w: 26, h: 12, rotate: 1.2 },
         ];
 
   const noteColors = [
     "rgba(255,248,220,0.94)",
     "rgba(243,244,247,0.94)",
     `color-mix(in srgb, ${accent} 22%, #fff)`,
-    "rgba(255,255,255,0.92)",
   ];
 
   notes.forEach((t, i) => {
@@ -252,20 +225,16 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     });
   });
 
-  // A couple stamps so multi-post boards feel collected, not catalogued
   if (images.length >= 2) {
-    const stamps =
-      density === "scrapbook"
-        ? [MOODBOARD_EMOJIS[0], MOODBOARD_EMOJIS[15], MOODBOARD_EMOJIS[7]]
-        : [MOODBOARD_EMOJIS[0], MOODBOARD_EMOJIS[15]];
+    const stamps = [MOODBOARD_EMOJIS[0], MOODBOARD_EMOJIS[15]];
     stamps.forEach((emoji, i) => {
       items.push({
         id: id(),
         type: "icon",
-        x: 86 - i * 8,
-        y: 3 + i * 7,
-        w: 8,
-        h: 7,
+        x: 88 - i * 7,
+        y: 4 + i * 6,
+        w: 6,
+        h: 6,
         z: 22 + i,
         icon: emoji,
         rotate: i % 2 === 0 ? -8 : 6,
@@ -274,4 +243,11 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
   }
 
   return items;
+}
+
+/** Full-bleed wash frames from older seeds — treat as locked décor. */
+export function isDecorativeItem(item: MoodboardLayoutItem): boolean {
+  if (item.locked) return true;
+  if (item.type !== "frame" || item.zone) return false;
+  return item.w >= 90 && item.h >= 90;
 }

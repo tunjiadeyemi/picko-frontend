@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -26,6 +27,7 @@ import {
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
+  PersonStanding,
   Pipette,
   Plus,
   Share2,
@@ -41,7 +43,7 @@ import {
   MOODBOARD_EMOJIS,
   MOODBOARD_FONTS,
 } from "@/lib/moodboard-icons";
-import { layoutFromTiles } from "@/lib/moodboard-layout";
+import { isDecorativeItem, layoutFromTiles } from "@/lib/moodboard-layout";
 import {
   AESTHETIC_PRESETS,
   OUTFIT_ZONES,
@@ -60,6 +62,18 @@ import {
   type CropRect,
 } from "@/components/CropImageDialog";
 import { InspoTryOnButton } from "@/components/InspoTryOnButton";
+import type {
+  MannequinOutfit,
+  MannequinSlot,
+} from "@/components/MannequinPreview";
+
+const MannequinPreview = dynamic(
+  () =>
+    import("@/components/MannequinPreview").then((m) => ({
+      default: m.MannequinPreview,
+    })),
+  { ssr: false },
+);
 
 type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -267,6 +281,8 @@ export function EditableMoodboard({
   const [pendingEmoji, setPendingEmoji] = useState<string | null>(null);
   const [utilsVisible, setUtilsVisible] = useState(true);
   const [boardZoom, setBoardZoom] = useState(1);
+  const [mannequinOpen, setMannequinOpen] = useState(false);
+  const [mannequinOutfit, setMannequinOutfit] = useState<MannequinOutfit>({});
   const [toolGroup, setToolGroup] = useState<
     "add" | "edit" | "image" | "style" | "share" | null
   >("add");
@@ -300,11 +316,20 @@ export function EditableMoodboard({
   useEffect(() => {
     setItems(layoutFromTiles(board));
     setSelectedIds([]);
+    setFitChooserId(null);
     setPendingEmoji(null);
     setCropOpen(false);
     setEditKey(board.editKey ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.imageUrl, board.aesthetic, board.shareSlug]);
+
+  /** Drop legacy full-bleed wash frames already sitting on the board. */
+  useEffect(() => {
+    setItems((prev) => {
+      const next = prev.filter((i) => !isDecorativeItem(i));
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
 
   /** Merge pins added from the parent (carousel / refs) without clobbering local edits. */
   useEffect(() => {
@@ -748,7 +773,7 @@ export function EditableMoodboard({
   }
 
   function selectAll() {
-    setSelectedIds(items.map((i) => i.id));
+    setSelectedIds(items.filter((i) => !isDecorativeItem(i)).map((i) => i.id));
   }
 
   function bringForward() {
@@ -1012,6 +1037,7 @@ export function EditableMoodboard({
     edge: Edge | null,
     captureEl: HTMLElement,
   ) {
+    if (isDecorativeItem(item)) return;
     if (e.shiftKey) {
       setSelectedIds((prev) =>
         prev.includes(item.id)
@@ -1095,6 +1121,22 @@ export function EditableMoodboard({
       items.map((i) => (i.id === id ? { ...i, objectFit } : i)),
     );
     setFitChooserId(null);
+  }
+
+  function dressMannequin(slot: MannequinSlot) {
+    if (selected?.type !== "image" || !selected.imageUrl) return;
+    setMannequinOutfit((prev) => {
+      const next = { ...prev, [slot]: selected.imageUrl! };
+      // Dress replaces separates; separates clear a full dress
+      if (slot === "dress") {
+        delete next.top;
+        delete next.bottom;
+      } else {
+        delete next.dress;
+      }
+      return next;
+    });
+    setMannequinOpen(true);
   }
 
   function onItemPointerMove(
@@ -1638,6 +1680,61 @@ export function EditableMoodboard({
                 >
                   Contain
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${mannequinOpen ? "border-[var(--signal)]" : ""}`}
+                  onClick={() => setMannequinOpen((v) => !v)}
+                  title="3D garment cutout / AI mesh preview"
+                >
+                  <PersonStanding />
+                  3D garment
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  disabled={selected?.type !== "image" || !selected.imageUrl}
+                  title="Dress mannequin with selected image"
+                  onClick={() => {
+                    const slot: MannequinSlot =
+                      board.garmentCategory === "dresses"
+                        ? "dress"
+                        : board.garmentCategory === "lower_body"
+                          ? "bottom"
+                          : "top";
+                    dressMannequin(slot);
+                  }}
+                >
+                  Dress form
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  disabled={selected?.type !== "image" || !selected.imageUrl}
+                  onClick={() => dressMannequin("top")}
+                >
+                  → Top
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  disabled={selected?.type !== "image" || !selected.imageUrl}
+                  onClick={() => dressMannequin("bottom")}
+                >
+                  → Bottom
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  disabled={selected?.type !== "image" || !selected.imageUrl}
+                  onClick={() => dressMannequin("dress")}
+                >
+                  → Dress
+                </Button>
                 {board.tryOnSupported &&
                   selected?.type === "image" &&
                   selected.imageUrl && (
@@ -1865,6 +1962,20 @@ export function EditableMoodboard({
         )}
 
         <div className="relative min-h-0 flex-1">
+          <MannequinPreview
+            open={mannequinOpen}
+            outfit={mannequinOutfit}
+            garmentCategory={board.garmentCategory}
+            onClose={() => setMannequinOpen(false)}
+            onClearSlot={(slot) =>
+              setMannequinOutfit((prev) => {
+                const next = { ...prev };
+                delete next[slot];
+                return next;
+              })
+            }
+            onClearAll={() => setMannequinOutfit({})}
+          />
           {editable && !utilsVisible && (
             <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
               <div className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--mist)_92%,transparent)] backdrop-blur-sm">
@@ -1916,12 +2027,15 @@ export function EditableMoodboard({
             >
             <div
               ref={boardRef}
-              className={`relative aspect-[4/5] border shrink-0 select-none bg-[linear-gradient(160deg,#e9ebf0,#dfe3ea_40%,#e6e8ed)] ${
+              className={`relative aspect-[4/5] border shrink-0 select-none ${
                 pendingEmoji ? "cursor-crosshair" : ""
               }`}
               style={{
                 width:
                   canvasWidthPct >= 100 ? "100%" : `${canvasWidthPct}%`,
+                background: board.palette?.[0]
+                  ? `linear-gradient(160deg, color-mix(in srgb, ${board.palette[0]} 16%, #e9ebf0), #dfe3ea 45%, #e6e8ed)`
+                  : "linear-gradient(160deg,#e9ebf0,#dfe3ea_40%,#e6e8ed)",
               }}
               onPointerDown={onBoardPointerDown}
               onDragOver={(e) => {
@@ -1954,6 +2068,7 @@ export function EditableMoodboard({
                     : null;
                 const fit =
                   item.objectFit === "contain" ? "contain" : "cover";
+                const decorative = isDecorativeItem(item);
 
                 return (
                   <div
@@ -1964,10 +2079,12 @@ export function EditableMoodboard({
                         ? "overflow-visible"
                         : "overflow-hidden"
                     } ${
-                      isSelected && editable
+                      isSelected && editable && !decorative
                         ? "outline outline-1 outline-[var(--signal)] outline-offset-0"
                         : ""
-                    } ${item.type === "frame" || item.type === "line" || item.type === "arrow" ? "" : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"}`}
+                    } ${item.type === "frame" || item.type === "line" || item.type === "arrow" ? "" : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"} ${
+                      decorative ? "pointer-events-none" : ""
+                    }`}
                     style={{
                       left: `${item.x}%`,
                       top: `${item.y}%`,
@@ -1977,11 +2094,13 @@ export function EditableMoodboard({
                       transform: item.rotate
                         ? `rotate(${item.rotate}deg)`
                         : undefined,
-                      cursor: pendingEmoji
-                        ? "crosshair"
-                        : editable
-                          ? cursorForEdge(isSelected ? hoverEdge : null)
-                          : "default",
+                      cursor: decorative
+                        ? undefined
+                        : pendingEmoji
+                          ? "crosshair"
+                          : editable
+                            ? cursorForEdge(isSelected ? hoverEdge : null)
+                            : "default",
                       background:
                         item.type === "frame"
                           ? item.zone
@@ -2003,10 +2122,18 @@ export function EditableMoodboard({
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
                           : undefined,
                     }}
-                    onPointerDown={(e) => onItemPointerDown(e, item)}
-                    onPointerMove={(e) => onItemPointerMove(e, item)}
-                    onPointerUp={onItemPointerUp}
-                    onPointerCancel={onItemPointerUp}
+                    onPointerDown={
+                      decorative
+                        ? undefined
+                        : (e) => onItemPointerDown(e, item)
+                    }
+                    onPointerMove={
+                      decorative
+                        ? undefined
+                        : (e) => onItemPointerMove(e, item)
+                    }
+                    onPointerUp={decorative ? undefined : onItemPointerUp}
+                    onPointerCancel={decorative ? undefined : onItemPointerUp}
                   >
                     {item.type === "image" && item.imageUrl && (
                       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -2033,6 +2160,7 @@ export function EditableMoodboard({
                       </div>
                     )}
                     {editable &&
+                      !decorative &&
                       !pendingEmoji &&
                       item.type !== "line" &&
                       item.type !== "arrow" &&

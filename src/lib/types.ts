@@ -120,6 +120,8 @@ export type MoodboardLayoutItem = {
   isStickyNote?: boolean;
   /** Hero/cover image for captioned export */
   isCover?: boolean;
+  /** Decorative / backdrop — not selectable or resizable */
+  locked?: boolean;
 };
 
 export type MoodboardResult = {
