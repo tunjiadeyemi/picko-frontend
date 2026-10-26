@@ -81,10 +81,25 @@ export type MoodboardLook = {
   createdAt: string;
 };
 
+/** Line on a To-do / Goals checklist card. */
+export type MoodboardChecklistLine = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
 /** Freeform editor item — positions are % of the board (0–100). */
 export type MoodboardLayoutItem = {
   id: string;
-  type: "image" | "text" | "swatch" | "frame" | "line" | "arrow" | "icon";
+  type:
+    | "image"
+    | "text"
+    | "swatch"
+    | "frame"
+    | "line"
+    | "arrow"
+    | "icon"
+    | "checklist";
   x: number;
   y: number;
   w: number;
@@ -98,6 +113,10 @@ export type MoodboardLayoutItem = {
   color?: string;
   /** Frame / text card background */
   bg?: string;
+  /** To-do vs Goals checklist card */
+  listKind?: "todo" | "goals";
+  /** Checklist lines (type === "checklist") */
+  checklistItems?: MoodboardChecklistLine[];
   /** Line/arrow stroke */
   stroke?: string;
   strokeWidth?: number;
@@ -111,6 +130,8 @@ export type MoodboardLayoutItem = {
   rotate?: number;
   /** How the image fills its frame after resize (default cover) */
   objectFit?: "cover" | "contain";
+  /** Image card chrome — polaroid = padded frame + caption strip */
+  cardStyle?: "plain" | "polaroid";
   /** Outfit zone guide frame */
   zone?: OutfitSlot;
   /** Piece assigned to an outfit slot */

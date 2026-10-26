@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -10,6 +9,7 @@ import {
   useState,
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -23,13 +23,17 @@ import {
   ImageDown,
   ImagePlus,
   Layers2,
+  ListChecks,
+  ListTodo,
   Loader2,
+  Maximize2,
+  Minimize2,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
-  PersonStanding,
   Pipette,
   Plus,
+  RotateCw,
   Share2,
   Square,
   Trash2,
@@ -50,6 +54,7 @@ import {
   applyAestheticPreset,
 } from "@/lib/moodboard-presets";
 import type {
+  MoodboardChecklistLine,
   MoodboardLayoutItem,
   MoodboardResult,
   SavedMoodboard,
@@ -61,21 +66,31 @@ import {
   CropImageDialog,
   type CropRect,
 } from "@/components/CropImageDialog";
-import { InspoTryOnButton } from "@/components/InspoTryOnButton";
-import type {
-  MannequinOutfit,
-  MannequinSlot,
-} from "@/components/MannequinPreview";
-
-const MannequinPreview = dynamic(
-  () =>
-    import("@/components/MannequinPreview").then((m) => ({
-      default: m.MannequinPreview,
-    })),
-  { ssr: false },
-);
-
 type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+function ToolSep() {
+  return (
+    <span
+      aria-hidden
+      className="mx-0.5 hidden h-6 w-px shrink-0 bg-foreground/15 sm:block"
+    />
+  );
+}
+
+function ToolLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="shrink-0 text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+      {children}
+    </span>
+  );
+}
+
+/** Map any degrees into -180…180 for the rotate slider. */
+function normalizeRotateDeg(deg: number) {
+  let d = ((deg % 360) + 360) % 360;
+  if (d > 180) d -= 360;
+  return d;
+}
 
 type DragMode =
   | {
@@ -213,10 +228,15 @@ function canRecolor(item: MoodboardLayoutItem | undefined) {
     item.type === "frame" ||
     item.type === "swatch" ||
     item.type === "text" ||
+    item.type === "checklist" ||
     item.type === "line" ||
     item.type === "arrow" ||
     item.type === "icon"
   );
+}
+
+function newChecklistLine(text = ""): MoodboardChecklistLine {
+  return { id: crypto.randomUUID(), text, done: false };
 }
 
 function isIconAsset(icon?: string, imageUrl?: string) {
@@ -279,12 +299,11 @@ export function EditableMoodboard({
   const [pickerColor, setPickerColor] = useState("#FF3B1F");
   const [emojisOpen, setEmojisOpen] = useState(false);
   const [pendingEmoji, setPendingEmoji] = useState<string | null>(null);
-  const [utilsVisible, setUtilsVisible] = useState(true);
+  const [utilsVisible, setUtilsVisible] = useState(false);
   const [boardZoom, setBoardZoom] = useState(1);
-  const [mannequinOpen, setMannequinOpen] = useState(false);
-  const [mannequinOutfit, setMannequinOutfit] = useState<MannequinOutfit>({});
+  const [boardFullscreen, setBoardFullscreen] = useState(false);
   const [toolGroup, setToolGroup] = useState<
-    "add" | "edit" | "image" | "style" | "share" | null
+    "add" | "edit" | "image" | "style" | "refs" | "share" | null
   >("add");
   const [saving, setSaving] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
@@ -362,8 +381,10 @@ export function EditableMoodboard({
         return;
       }
 
-      const top = stage.getBoundingClientRect().top;
-      if (top > NAV_OFFSET + 2) return;
+      if (!boardFullscreen) {
+        const top = stage.getBoundingClientRect().top;
+        if (top > NAV_OFFSET + 2) return;
+      }
 
       const { scrollTop, scrollHeight, clientHeight } = scroller;
       const maxScroll = scrollHeight - clientHeight;
@@ -382,7 +403,30 @@ export function EditableMoodboard({
 
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => stage.removeEventListener("wheel", onWheel);
-  }, [utilsVisible]);
+  }, [utilsVisible, boardFullscreen]);
+
+  /** Keep React state in sync with the browser Fullscreen API (Esc, OS exit, etc.). */
+  useEffect(() => {
+    const onChange = () => {
+      setBoardFullscreen(document.fullscreenElement === stageRef.current);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  async function toggleBoardFullscreen() {
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // Permissions / unsupported — ignore
+    }
+  }
 
   function nudgeZoom(delta: number) {
     setBoardZoom((z) => clampZoom(z + delta));
@@ -462,6 +506,62 @@ export function EditableMoodboard({
     setSelectedIds([id]);
   }
 
+  function addChecklist(kind: "todo" | "goals") {
+    setPendingEmoji(null);
+    setCropOpen(false);
+    setEmojisOpen(false);
+    const z = maxZ(items) + 1;
+    const id = crypto.randomUUID();
+    const isGoals = kind === "goals";
+    persist([
+      ...items,
+      {
+        id,
+        type: "checklist",
+        listKind: kind,
+        x: isGoals ? 55 : 12,
+        y: isGoals ? 12 : 48,
+        w: 34,
+        h: 28,
+        z,
+        label: isGoals ? "Goals" : "To-do",
+        bg: isGoals ? "rgba(255,248,220,0.94)" : "#F3F4F7",
+        color: "#0C0E12",
+        checklistItems: [
+          newChecklistLine(
+            isGoals ? "Outfit for…" : "Order / buy…",
+          ),
+          newChecklistLine(""),
+        ],
+        rotate: isGoals ? 1.5 : -2,
+      },
+    ]);
+    setSelectedIds([id]);
+  }
+
+  function patchChecklist(
+    id: string,
+    patch: (lines: MoodboardChecklistLine[]) => MoodboardChecklistLine[],
+  ) {
+    persist(
+      items.map((i) => {
+        if (i.id !== id || i.type !== "checklist") return i;
+        return {
+          ...i,
+          checklistItems: patch(i.checklistItems ?? []),
+        };
+      }),
+    );
+  }
+
+  function updateChecklistLabel(id: string, label: string) {
+    persist(
+      items.map((i) =>
+        i.id === id && i.type === "checklist" ? { ...i, label } : i,
+      ),
+    );
+  }
+
   function pickEmoji(emoji: string) {
     setPendingEmoji(emoji);
     setEmojisOpen(false);
@@ -518,7 +618,8 @@ export function EditableMoodboard({
         items.map((i) => {
           if (i.id !== selectedId) return i;
           if (i.type === "frame") return { ...i, bg: hex, color: hex };
-          if (i.type === "text") return { ...i, color: hex };
+          if (i.type === "text" || i.type === "checklist")
+            return { ...i, color: hex };
           if (i.type === "swatch") return { ...i, color: hex, label: hex };
           if (i.type === "line" || i.type === "arrow" || i.type === "icon") {
             return { ...i, stroke: hex, color: hex };
@@ -818,6 +919,35 @@ export function EditableMoodboard({
       items.map((i) => (flipIds.has(i.id) ? { ...i, flipX: !i.flipX } : i)),
     );
   }
+
+  function setSelectedRotate(deg: number, commit: boolean) {
+    const rotateIds = new Set(
+      selectedIds.filter((id) => {
+        const it = items.find((i) => i.id === id);
+        return it?.type === "image" || it?.type === "icon";
+      }),
+    );
+    if (!rotateIds.size) return;
+    const nextDeg = normalizeRotateDeg(deg);
+    const nextItems = items.map((i) =>
+      rotateIds.has(i.id)
+        ? { ...i, rotate: nextDeg === 0 ? undefined : nextDeg }
+        : i,
+    );
+    if (commit) persist(nextItems);
+    else setItems(nextItems);
+  }
+
+  const canRotateOrFlip = selectedIds.some((id) => {
+    const it = items.find((i) => i.id === id);
+    return it?.type === "image" || it?.type === "icon";
+  });
+
+  const selectedRotateDeg = normalizeRotateDeg(
+    selected && (selected.type === "image" || selected.type === "icon")
+      ? (selected.rotate ?? 0)
+      : 0,
+  );
 
   function nudgeSelected(dx: number, dy: number) {
     if (!selectedIds.length) return;
@@ -1123,20 +1253,33 @@ export function EditableMoodboard({
     setFitChooserId(null);
   }
 
-  function dressMannequin(slot: MannequinSlot) {
-    if (selected?.type !== "image" || !selected.imageUrl) return;
-    setMannequinOutfit((prev) => {
-      const next = { ...prev, [slot]: selected.imageUrl! };
-      // Dress replaces separates; separates clear a full dress
-      if (slot === "dress") {
-        delete next.top;
-        delete next.bottom;
-      } else {
-        delete next.dress;
-      }
-      return next;
-    });
-    setMannequinOpen(true);
+  function setCardStyle(id: string, cardStyle: "plain" | "polaroid") {
+    persist(
+      items.map((i) => {
+        if (i.id !== id || i.type !== "image") return i;
+        if (cardStyle === "polaroid") {
+          return {
+            ...i,
+            cardStyle,
+            label: i.label?.trim() ? i.label : "ref",
+            bg: i.bg || "#F7F6F2",
+            // Slight scrapbook tilt if none yet
+            rotate:
+              i.rotate ??
+              (i.id.charCodeAt(0) % 2 === 0 ? -2.2 : 1.8),
+          };
+        }
+        return { ...i, cardStyle: "plain" };
+      }),
+    );
+  }
+
+  function updateImageLabel(id: string, label: string) {
+    persist(
+      items.map((i) =>
+        i.id === id && i.type === "image" ? { ...i, label } : i,
+      ),
+    );
   }
 
   function onItemPointerMove(
@@ -1391,60 +1534,17 @@ export function EditableMoodboard({
       {/* Utils + board stick together; further scroll goes into the board */}
       <div
         ref={stageRef}
-        className="sticky top-14 z-20 -mx-4 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
+        className={
+          boardFullscreen
+            ? "relative flex h-full min-h-full w-full flex-col bg-[color-mix(in_srgb,var(--mist)_98%,white)]"
+            : "relative sticky top-14 z-20 -mx-4 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
+        }
       >
-        {editable && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-foreground/10 px-3 py-2">
-            <p className="text-[0.7rem] tracking-[0.12em] text-muted-foreground uppercase">
-              Moodboard tools
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                className="inline-flex items-center border border-foreground/15"
-                title="Zoom board · ⌘/Ctrl + scroll"
-              >
-                <button
-                  type="button"
-                  className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
-                  disabled={boardZoom <= ZOOM_MIN}
-                  aria-label="Zoom out"
-                  onClick={() => nudgeZoom(-ZOOM_STEP)}
-                >
-                  <Minus className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className="min-w-[3.25rem] border-x border-foreground/15 px-1.5 text-center text-[0.7rem] font-semibold tabular-nums tracking-wide text-foreground/80 hover:bg-foreground/5"
-                  title="Reset to 100%"
-                  onClick={() => setBoardZoom(1)}
-                >
-                  {Math.round(boardZoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
-                  disabled={boardZoom >= ZOOM_MAX}
-                  aria-label="Zoom in"
-                  onClick={() => nudgeZoom(ZOOM_STEP)}
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-8 rounded-sm"
-                onClick={() => setUtilsVisible((v) => !v)}
-              >
-                {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
-                {utilsVisible ? "Hide tools" : "Show tools"}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {editable && utilsVisible && (
-          <div className="shrink-0 border-b border-foreground/10 px-3 py-3">
+        {/* Floating toolbar: groups + chrome on one row; group content underneath */}
+        <div className="pointer-events-none absolute top-3 right-3 left-3 z-40 flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+          {editable && utilsVisible && (
+            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <input
               ref={vectorInputRef}
               type="file"
@@ -1460,13 +1560,15 @@ export function EditableMoodboard({
               onChange={onImportPicture}
             />
 
-            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
               {(
                 [
                   ["add", "Add"],
                   ["edit", "Edit"],
                   ["image", "Image"],
                   ["style", "Style"],
+                  ...(board.references?.length
+                    ? ([["refs", "Pin from refs"]] as const)
+                    : []),
                   ["share", "Share"],
                 ] as const
               ).map(([id, label]) => (
@@ -1474,9 +1576,9 @@ export function EditableMoodboard({
                   key={id}
                   type="button"
                   onClick={() => toggleToolGroup(id)}
-                  className={`h-8 shrink-0 border px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition ${
+                  className={`h-8 shrink-0 border bg-transparent px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition hover:bg-foreground/5 ${
                     toolGroup === id
-                      ? "border-foreground bg-foreground text-background"
+                      ? "border-foreground !bg-foreground text-background hover:!bg-foreground"
                       : "border-foreground/15 text-foreground/70 hover:border-foreground/40 hover:text-foreground"
                   }`}
                 >
@@ -1484,9 +1586,73 @@ export function EditableMoodboard({
                 </button>
               ))}
             </div>
+          )}
 
+          <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
+            <div
+              className="inline-flex items-center border border-foreground/15"
+              title="Zoom board · ⌘/Ctrl + scroll"
+            >
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center bg-transparent text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                disabled={boardZoom <= ZOOM_MIN}
+                aria-label="Zoom out"
+                onClick={() => nudgeZoom(-ZOOM_STEP)}
+              >
+                <Minus className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="min-w-[3.25rem] border-x border-foreground/15 bg-transparent px-1.5 text-center text-[0.7rem] font-semibold tabular-nums tracking-wide text-foreground/80 hover:bg-foreground/5"
+                title="Reset to 100%"
+                onClick={() => setBoardZoom(1)}
+              >
+                {Math.round(boardZoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center bg-transparent text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                disabled={boardZoom >= ZOOM_MAX}
+                aria-label="Zoom in"
+                onClick={() => nudgeZoom(ZOOM_STEP)}
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={`h-8 rounded-sm border-foreground/15 bg-transparent hover:bg-foreground/5 ${boardFullscreen ? "border-[var(--signal)]" : ""}`}
+              onClick={() => void toggleBoardFullscreen()}
+              title={
+                boardFullscreen ? "Exit fullscreen (Esc)" : "Full window"
+              }
+            >
+              {boardFullscreen ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+            {editable && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-sm border-foreground/15 bg-transparent hover:bg-foreground/5"
+                onClick={() => setUtilsVisible((v) => !v)}
+                title={utilsVisible ? "Hide tools" : "Show tools"}
+              >
+                {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
+                Tools
+              </Button>
+            )}
+          </div>
+          </div>
+
+          {editable && utilsVisible && toolGroup && (
+            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 [&_button]:bg-transparent [&_button:hover]:bg-foreground/5">
             {toolGroup === "add" && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <>
+                <ToolLabel>Place</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
@@ -1504,6 +1670,26 @@ export function EditableMoodboard({
                 >
                   <Type />
                   Text
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => addChecklist("todo")}
+                  title="Place a to-do checklist card"
+                >
+                  <ListTodo />
+                  To-do
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => addChecklist("goals")}
+                  title="Place a goals checklist card"
+                >
+                  <ListChecks />
+                  Goals
                 </Button>
                 <Button
                   type="button"
@@ -1526,11 +1712,12 @@ export function EditableMoodboard({
                   <ImagePlus />
                   Picture
                 </Button>
-              </div>
+              </>
             )}
 
             {toolGroup === "edit" && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <>
+                <ToolLabel>Select</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
@@ -1541,16 +1728,6 @@ export function EditableMoodboard({
                 >
                   <CheckSquare />
                   Select all
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  onClick={bringForward}
-                  disabled={!selectedIds.length}
-                  title="Bring selection to front (])"
-                >
-                  To front
                 </Button>
                 <Button
                   type="button"
@@ -1567,30 +1744,6 @@ export function EditableMoodboard({
                   type="button"
                   variant="outline"
                   className="h-9 rounded-sm"
-                  onClick={flipSelected}
-                  disabled={
-                    !selectedIds.some((id) => {
-                      const it = items.find((i) => i.id === id);
-                      return it?.type === "image" || it?.type === "icon";
-                    })
-                  }
-                >
-                  <FlipHorizontal2 />
-                  Flip
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  onClick={addOutfitZones}
-                >
-                  <Layers2 />
-                  Zones
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
                   onClick={removeSelected}
                   disabled={!selectedIds.length}
                   title="Delete (Backspace)"
@@ -1598,11 +1751,36 @@ export function EditableMoodboard({
                   <Trash2 />
                   Delete
                 </Button>
-              </div>
+                <ToolSep />
+                <ToolLabel>Layer</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={bringForward}
+                  disabled={!selectedIds.length}
+                  title="Move selection above other items (])"
+                >
+                  <Layers2 />
+                  Bring forward
+                </Button>
+                <ToolSep />
+                <ToolLabel>Guides</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addOutfitZones}
+                  title="Add outfit zone frames"
+                >
+                  Zones
+                </Button>
+              </>
             )}
 
             {toolGroup === "image" && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <>
+                <ToolLabel>Edit</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
@@ -1644,6 +1822,8 @@ export function EditableMoodboard({
                 >
                   Before/after
                 </Button>
+                <ToolSep />
+                <ToolLabel>Fit</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
@@ -1680,79 +1860,107 @@ export function EditableMoodboard({
                 >
                   Contain
                 </Button>
+                <ToolSep />
+                <ToolLabel>Card</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
-                  className={`h-9 rounded-sm ${mannequinOpen ? "border-[var(--signal)]" : ""}`}
-                  onClick={() => setMannequinOpen((v) => !v)}
-                  title="3D garment cutout / AI mesh preview"
+                  className={`h-9 rounded-sm ${
+                    selected?.type === "image" &&
+                    (selected.cardStyle ?? "plain") === "plain"
+                      ? "border-[var(--signal)]"
+                      : ""
+                  }`}
+                  disabled={selected?.type !== "image"}
+                  title="Flush image, no frame"
+                  onClick={() =>
+                    selected?.type === "image" &&
+                    setCardStyle(selected.id, "plain")
+                  }
                 >
-                  <PersonStanding />
-                  3D garment
+                  Plain
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-9 rounded-sm"
-                  disabled={selected?.type !== "image" || !selected.imageUrl}
-                  title="Dress mannequin with selected image"
-                  onClick={() => {
-                    const slot: MannequinSlot =
-                      board.garmentCategory === "dresses"
-                        ? "dress"
-                        : board.garmentCategory === "lower_body"
-                          ? "bottom"
-                          : "top";
-                    dressMannequin(slot);
-                  }}
+                  className={`h-9 rounded-sm ${
+                    selected?.type === "image" &&
+                    selected.cardStyle === "polaroid"
+                      ? "border-[var(--signal)]"
+                      : ""
+                  }`}
+                  disabled={selected?.type !== "image"}
+                  title="Polaroid pin — padded frame + caption"
+                  onClick={() =>
+                    selected?.type === "image" &&
+                    setCardStyle(selected.id, "polaroid")
+                  }
                 >
-                  Dress form
+                  Polaroid
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  disabled={selected?.type !== "image" || !selected.imageUrl}
-                  onClick={() => dressMannequin("top")}
-                >
-                  → Top
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  disabled={selected?.type !== "image" || !selected.imageUrl}
-                  onClick={() => dressMannequin("bottom")}
-                >
-                  → Bottom
-                </Button>
+                <ToolSep />
+                <ToolLabel>Transform</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
                   className="h-9 rounded-sm"
-                  disabled={selected?.type !== "image" || !selected.imageUrl}
-                  onClick={() => dressMannequin("dress")}
+                  onClick={flipSelected}
+                  disabled={!canRotateOrFlip}
+                  title="Flip horizontally"
                 >
-                  → Dress
+                  <FlipHorizontal2 />
+                  Flip
                 </Button>
-                {board.tryOnSupported &&
-                  selected?.type === "image" &&
-                  selected.imageUrl && (
-                    <InspoTryOnButton
-                      imageUrl={selected.imageUrl}
-                      category={board.garmentCategory}
-                    />
-                  )}
-              </div>
+                <div
+                  className={`inline-flex h-9 items-center gap-2 border border-foreground/15 px-2 ${
+                    canRotateOrFlip ? "" : "opacity-40"
+                  }`}
+                  title="Drag to set rotation (−180° to 180°)"
+                >
+                  <RotateCw className="size-3.5 shrink-0 text-foreground/60" />
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    step={1}
+                    disabled={!canRotateOrFlip}
+                    value={canRotateOrFlip ? selectedRotateDeg : 0}
+                    aria-label="Rotation degrees"
+                    className="h-1 w-28 cursor-pointer accent-[var(--signal)] disabled:cursor-not-allowed"
+                    onInput={(e) =>
+                      setSelectedRotate(Number(e.currentTarget.value), false)
+                    }
+                    onChange={(e) =>
+                      setSelectedRotate(Number(e.currentTarget.value), true)
+                    }
+                    onPointerUp={(e) =>
+                      setSelectedRotate(Number(e.currentTarget.value), true)
+                    }
+                  />
+                  <span className="min-w-[2.75rem] text-right text-[0.7rem] font-semibold tabular-nums text-foreground/80">
+                    {canRotateOrFlip ? `${Math.round(selectedRotateDeg)}°` : "—"}
+                  </span>
+                  <button
+                    type="button"
+                    className="h-6 border border-foreground/15 px-1.5 text-[0.65rem] font-medium hover:border-foreground/40 disabled:opacity-40"
+                    disabled={!canRotateOrFlip || selectedRotateDeg === 0}
+                    title="Reset rotation"
+                    onClick={() => setSelectedRotate(0, true)}
+                  >
+                    0°
+                  </button>
+                </div>
+              </>
             )}
 
             {toolGroup === "style" && (
-              <div className="mt-2 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                    <Pipette className="size-3.5" />
-                    {canRecolor(selected) ? "Recolor" : "Swatches"}
-                  </span>
+              <>
+                  <ToolLabel>
+                    <span className="inline-flex items-center gap-1">
+                      <Pipette className="size-3.5" />
+                      {canRecolor(selected) ? "Recolor" : "Swatches"}
+                    </span>
+                  </ToolLabel>
                   {palette.map((c) => (
                     <button
                       key={c}
@@ -1790,11 +1998,8 @@ export function EditableMoodboard({
                       className="sr-only"
                     />
                   </label>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                    Presets
-                  </span>
+                  <ToolSep />
+                  <ToolLabel>Presets</ToolLabel>
                   {AESTHETIC_PRESETS.map((p) => (
                     <button
                       key={p.id}
@@ -1805,12 +2010,10 @@ export function EditableMoodboard({
                       {p.label}
                     </button>
                   ))}
-                </div>
                 {selected?.type === "text" && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                      Font
-                    </span>
+                  <>
+                    <ToolSep />
+                    <ToolLabel>Font</ToolLabel>
                     {MOODBOARD_FONTS.map((f) => (
                       <button
                         key={f.id}
@@ -1826,13 +2029,14 @@ export function EditableMoodboard({
                         {f.label}
                       </button>
                     ))}
-                  </div>
+                  </>
                 )}
-              </div>
+              </>
             )}
 
             {toolGroup === "share" && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <>
+                <ToolLabel>Board</ToolLabel>
                 <Button
                   type="button"
                   variant="outline"
@@ -1898,42 +2102,41 @@ export function EditableMoodboard({
                   )}
                   Story PNG
                 </Button>
-              </div>
+              </>
             )}
 
-            {toolGroup === "add" && board.references?.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-foreground/10 pt-3">
-                <span className="text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  Pin from refs
-                </span>
-                {board.references.map((r, i) => (
-                  <button
-                    key={`${r.imageUrl}-${i}`}
-                    type="button"
-                    title={r.title || "Pin to board"}
-                    onClick={() => pinImage(r.imageUrl, r.title || "Reference")}
-                    className="size-10 overflow-hidden border border-foreground/15 hover:border-foreground/40"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={mediaDisplayUrl(r.imageUrl)}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
+            {toolGroup === "refs" && (
+              <>
+                <ToolLabel>Click to pin</ToolLabel>
+                {board.references?.map((r, i) => (
+                <button
+                  key={`${r.imageUrl}-${i}`}
+                  type="button"
+                  title={r.title || "Pin to board"}
+                  onClick={() => pinImage(r.imageUrl, r.title || "Reference")}
+                  className="size-10 shrink-0 overflow-hidden border border-foreground/15 hover:border-foreground/40"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={mediaDisplayUrl(r.imageUrl)}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+              </>
             )}
 
             {toolGroup === "add" && emojisOpen && (
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-foreground/10 pt-3">
+              <>
+                <span className="basis-full h-0 w-full" />
                 {MOODBOARD_EMOJIS.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"
                     title={`Place ${emoji} — then click the board`}
                     onClick={() => pickEmoji(emoji)}
-                    className={`flex size-10 items-center justify-center border bg-card/60 text-xl hover:border-foreground/40 ${
+                    className={`flex size-10 items-center justify-center border text-xl hover:border-foreground/40 ${
                       pendingEmoji === emoji
                         ? "border-[var(--signal)]"
                         : "border-foreground/15"
@@ -1946,77 +2149,23 @@ export function EditableMoodboard({
                   type="button"
                   title="Import SVG or icon"
                   onClick={() => vectorInputRef.current?.click()}
-                  className="flex size-10 items-center justify-center border border-dashed border-foreground/25 bg-card/40 text-lg text-muted-foreground hover:border-foreground/50 hover:text-foreground"
+                  className="flex size-10 items-center justify-center border border-dashed border-foreground/25 text-lg text-muted-foreground hover:border-foreground/50 hover:text-foreground"
                 >
                   <Plus className="size-4" />
                 </button>
-              </div>
+              </>
             )}
 
             {toolGroup === "add" && pendingEmoji && (
-              <p className="mt-2 text-[0.75rem] text-[var(--signal)]">
+              <p className="basis-full text-[0.75rem] text-[var(--signal)]">
                 Click anywhere on the board to place {pendingEmoji}
               </p>
             )}
-          </div>
-        )}
-
-        <div className="relative min-h-0 flex-1">
-          <MannequinPreview
-            open={mannequinOpen}
-            outfit={mannequinOutfit}
-            garmentCategory={board.garmentCategory}
-            onClose={() => setMannequinOpen(false)}
-            onClearSlot={(slot) =>
-              setMannequinOutfit((prev) => {
-                const next = { ...prev };
-                delete next[slot];
-                return next;
-              })
-            }
-            onClearAll={() => setMannequinOutfit({})}
-          />
-          {editable && !utilsVisible && (
-            <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
-              <div className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--mist)_92%,transparent)] backdrop-blur-sm">
-                <button
-                  type="button"
-                  className="flex size-8 items-center justify-center text-foreground/70 hover:text-foreground disabled:opacity-40"
-                  disabled={boardZoom <= ZOOM_MIN}
-                  aria-label="Zoom out"
-                  onClick={() => nudgeZoom(-ZOOM_STEP)}
-                >
-                  <Minus className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className="min-w-[3.25rem] border-x border-foreground/15 px-1.5 text-center text-[0.7rem] font-semibold tabular-nums"
-                  onClick={() => setBoardZoom(1)}
-                >
-                  {Math.round(boardZoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className="flex size-8 items-center justify-center text-foreground/70 hover:text-foreground disabled:opacity-40"
-                  disabled={boardZoom >= ZOOM_MAX}
-                  aria-label="Zoom in"
-                  onClick={() => nudgeZoom(ZOOM_STEP)}
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 rounded-sm bg-[color-mix(in_srgb,var(--mist)_90%,transparent)] backdrop-blur-sm"
-                onClick={() => setUtilsVisible(true)}
-              >
-                <PanelLeftOpen />
-                Tools
-              </Button>
             </div>
           )}
+        </div>
+
+        <div className="relative min-h-0 flex-1">
           <div
             ref={boardScrollRef}
             className="h-full overflow-auto overscroll-contain"
@@ -2082,9 +2231,15 @@ export function EditableMoodboard({
                       isSelected && editable && !decorative
                         ? "outline outline-1 outline-[var(--signal)] outline-offset-0"
                         : ""
-                    } ${item.type === "frame" || item.type === "line" || item.type === "arrow" ? "" : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"} ${
-                      decorative ? "pointer-events-none" : ""
-                    }`}
+                    } ${
+                      item.type === "frame" ||
+                      item.type === "line" ||
+                      item.type === "arrow"
+                        ? ""
+                        : item.type === "image" && item.cardStyle === "polaroid"
+                          ? "shadow-[0_2px_0_rgba(12,14,18,0.08)]"
+                          : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"
+                    } ${decorative ? "pointer-events-none" : ""}`}
                     style={{
                       left: `${item.x}%`,
                       top: `${item.y}%`,
@@ -2108,15 +2263,19 @@ export function EditableMoodboard({
                             : item.bg || item.color || "#F3F4F7"
                           : item.type === "swatch"
                             ? item.color
-                            : item.type === "text"
+                            : item.type === "text" ||
+                                item.type === "checklist"
                               ? item.bg || "#F3F4F7"
                               : item.type === "line" ||
                                   item.type === "arrow" ||
                                   item.type === "icon"
                                 ? "transparent"
-                                : item.type === "image" && fit === "contain"
-                                  ? "#e9ebf0"
-                                  : undefined,
+                                : item.type === "image" &&
+                                    item.cardStyle === "polaroid"
+                                  ? item.bg || "#F7F6F2"
+                                  : item.type === "image" && fit === "contain"
+                                    ? "#e9ebf0"
+                                    : undefined,
                       border:
                         item.type === "frame" && item.zone
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
@@ -2136,28 +2295,80 @@ export function EditableMoodboard({
                     onPointerCancel={decorative ? undefined : onItemPointerUp}
                   >
                     {item.type === "image" && item.imageUrl && (
-                      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={mediaDisplayUrl(
-                            showOriginal &&
-                              isSelected &&
-                              item.originalImageUrl
-                              ? item.originalImageUrl
-                              : item.imageUrl,
-                          )}
-                          alt={item.label || ""}
-                          className={`h-full w-full ${
-                            fit === "contain"
-                              ? "object-contain"
-                              : "object-cover"
-                          }`}
-                          style={{
-                            transform: item.flipX ? "scaleX(-1)" : undefined,
-                          }}
-                          draggable={false}
-                        />
-                      </div>
+                      item.cardStyle === "polaroid" ? (
+                        <div className="absolute inset-0 flex flex-col bg-[inherit] px-[7%] pt-[7%]">
+                          <div className="relative min-h-0 flex-1 overflow-hidden bg-[#e9ebf0]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={mediaDisplayUrl(
+                                showOriginal &&
+                                  isSelected &&
+                                  item.originalImageUrl
+                                  ? item.originalImageUrl
+                                  : item.imageUrl,
+                              )}
+                              alt={item.label || ""}
+                              className={`pointer-events-none h-full w-full ${
+                                fit === "contain"
+                                  ? "object-contain"
+                                  : "object-cover"
+                              }`}
+                              style={{
+                                transform: item.flipX
+                                  ? "scaleX(-1)"
+                                  : undefined,
+                              }}
+                              draggable={false}
+                            />
+                          </div>
+                          <div
+                            className="flex shrink-0 items-center px-0.5 py-[9%]"
+                            onPointerDown={(ev) => {
+                              if (editable) ev.stopPropagation();
+                            }}
+                          >
+                            {editable ? (
+                              <input
+                                className="w-full bg-transparent text-[0.65rem] tracking-[0.08em] text-foreground/70 outline-none placeholder:text-foreground/35"
+                                value={item.label || ""}
+                                placeholder="Caption…"
+                                onChange={(ev) =>
+                                  updateImageLabel(item.id, ev.target.value)
+                                }
+                              />
+                            ) : (
+                              <p className="w-full truncate text-[0.65rem] tracking-[0.08em] text-foreground/70">
+                                {item.label || "ref"}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={mediaDisplayUrl(
+                              showOriginal &&
+                                isSelected &&
+                                item.originalImageUrl
+                                ? item.originalImageUrl
+                                : item.imageUrl,
+                            )}
+                            alt={item.label || ""}
+                            className={`h-full w-full ${
+                              fit === "contain"
+                                ? "object-contain"
+                                : "object-cover"
+                            }`}
+                            style={{
+                              transform: item.flipX
+                                ? "scaleX(-1)"
+                                : undefined,
+                            }}
+                            draggable={false}
+                          />
+                        </div>
+                      )
                     )}
                     {editable &&
                       !decorative &&
@@ -2178,7 +2389,7 @@ export function EditableMoodboard({
                       item.type === "image" &&
                       editable && (
                         <div
-                          className="absolute bottom-2 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 border border-foreground/15 bg-[color-mix(in_srgb,var(--mist)_94%,transparent)] px-1.5 py-1 shadow-sm backdrop-blur-sm"
+                          className="absolute bottom-2 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 border border-foreground/15 bg-background/35 px-1.5 py-1 backdrop-blur-md"
                           onPointerDown={(ev) => ev.stopPropagation()}
                         >
                           <span className="px-1 text-[0.6rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
@@ -2249,6 +2460,148 @@ export function EditableMoodboard({
                           <p className="mt-1 text-sm leading-snug">
                             {item.text}
                           </p>
+                        )}
+                      </div>
+                    )}
+                    {item.type === "checklist" && (
+                      <div
+                        className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto p-2 md:p-3"
+                        style={{ color: item.color || "#0C0E12" }}
+                        onPointerDown={(ev) => {
+                          if (editable) ev.stopPropagation();
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          {editable ? (
+                            <input
+                              className="min-w-0 flex-1 bg-transparent text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase outline-none"
+                              value={item.label || ""}
+                              placeholder={
+                                item.listKind === "goals" ? "Goals" : "To-do"
+                              }
+                              onChange={(ev) =>
+                                updateChecklistLabel(item.id, ev.target.value)
+                              }
+                            />
+                          ) : (
+                            <p className="text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                              {item.label ||
+                                (item.listKind === "goals"
+                                  ? "Goals"
+                                  : "To-do")}
+                            </p>
+                          )}
+                          <span className="shrink-0 text-[0.6rem] tabular-nums text-muted-foreground">
+                            {
+                              (item.checklistItems ?? []).filter((l) => l.done)
+                                .length
+                            }
+                            /{(item.checklistItems ?? []).length}
+                          </span>
+                        </div>
+                        <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
+                          {(item.checklistItems ?? []).map((line) => (
+                            <li
+                              key={line.id}
+                              className="flex items-start gap-2"
+                            >
+                              <button
+                                type="button"
+                                className={`mt-0.5 flex size-3.5 shrink-0 items-center justify-center border ${
+                                  line.done
+                                    ? "border-[var(--signal)] bg-[var(--signal)] text-white"
+                                    : "border-foreground/30"
+                                }`}
+                                aria-label={
+                                  line.done ? "Mark incomplete" : "Mark done"
+                                }
+                                disabled={!editable}
+                                onClick={() =>
+                                  patchChecklist(item.id, (lines) =>
+                                    lines.map((l) =>
+                                      l.id === line.id
+                                        ? { ...l, done: !l.done }
+                                        : l,
+                                    ),
+                                  )
+                                }
+                              >
+                                {line.done ? (
+                                  <Check className="size-2.5" strokeWidth={3} />
+                                ) : null}
+                              </button>
+                              {editable ? (
+                                <input
+                                  className={`min-w-0 flex-1 bg-transparent text-sm leading-snug outline-none ${
+                                    line.done
+                                      ? "text-muted-foreground line-through"
+                                      : ""
+                                  }`}
+                                  value={line.text}
+                                  placeholder="Add a line…"
+                                  onChange={(ev) => {
+                                    const text = ev.target.value;
+                                    patchChecklist(item.id, (lines) =>
+                                      lines.map((l) =>
+                                        l.id === line.id ? { ...l, text } : l,
+                                      ),
+                                    );
+                                  }}
+                                  onKeyDown={(ev) => {
+                                    if (
+                                      ev.key === "Enter" &&
+                                      !ev.shiftKey
+                                    ) {
+                                      ev.preventDefault();
+                                      patchChecklist(item.id, (lines) => [
+                                        ...lines,
+                                        newChecklistLine(""),
+                                      ]);
+                                    }
+                                  }}
+                                />
+                              ) : (
+                                <p
+                                  className={`min-w-0 flex-1 text-sm leading-snug ${
+                                    line.done
+                                      ? "text-muted-foreground line-through"
+                                      : ""
+                                  }`}
+                                >
+                                  {line.text}
+                                </p>
+                              )}
+                              {editable &&
+                                (item.checklistItems?.length ?? 0) > 1 && (
+                                  <button
+                                    type="button"
+                                    className="mt-0.5 text-muted-foreground/50 hover:text-foreground"
+                                    aria-label="Remove line"
+                                    onClick={() =>
+                                      patchChecklist(item.id, (lines) =>
+                                        lines.filter((l) => l.id !== line.id),
+                                      )
+                                    }
+                                  >
+                                    <Minus className="size-3" />
+                                  </button>
+                                )}
+                            </li>
+                          ))}
+                        </ul>
+                        {editable && (
+                          <button
+                            type="button"
+                            className="mt-auto self-start text-[0.65rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase hover:text-foreground"
+                            onClick={() =>
+                              patchChecklist(item.id, (lines) => [
+                                ...lines,
+                                newChecklistLine(""),
+                              ])
+                            }
+                          >
+                            + Line
+                          </button>
                         )}
                       </div>
                     )}
