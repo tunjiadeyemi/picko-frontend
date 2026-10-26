@@ -9,7 +9,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
 import type { MoodboardResult, ResolveResult } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -313,7 +313,7 @@ export default function InspoPage() {
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={src}
+                        src={mediaDisplayUrl(src)}
                         alt={`Slide ${i + 1}`}
                         className="aspect-square w-full object-cover"
                       />
@@ -380,7 +380,7 @@ export default function InspoPage() {
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={tile.imageUrl}
+                      src={mediaDisplayUrl(tile.imageUrl)}
                       alt={tile.label}
                       className="w-full object-cover"
                     />

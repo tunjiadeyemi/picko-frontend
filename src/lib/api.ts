@@ -2,6 +2,29 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export const TOKEN_KEY = "picko_access_token";
 
+/**
+ * Browser-displayable URL for remote CDN images (Instagram hotlink blocks).
+ * Data URLs and same-origin API URLs are returned as-is.
+ */
+export function mediaDisplayUrl(url: string | null | undefined): string {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  if (url.startsWith(API_URL)) return url;
+  // Already a relative proxy path
+  if (url.startsWith("/inspo/media")) return `${API_URL}${url}`;
+  try {
+    const host = new URL(url).hostname;
+    const needsProxy =
+      /instagram\.com|cdninstagram\.com|fbcdn\.net|twimg\.com/i.test(host);
+    if (needsProxy) {
+      return `${API_URL}/inspo/media?url=${encodeURIComponent(url)}`;
+    }
+  } catch {
+    /* ignore */
+  }
+  return url;
+}
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
