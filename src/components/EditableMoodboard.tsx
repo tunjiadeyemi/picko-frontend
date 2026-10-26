@@ -86,12 +86,24 @@ function ToolLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** Top strip — drag the card. Content below should stopPropagation for editing. */
-function CardDragBar({ label }: { label: string }) {
+/** Top strip — move only (sits above north resize hit). */
+function CardDragBar({
+  label,
+  onMoveStart,
+}: {
+  label: string;
+  onMoveStart: (e: ReactPointerEvent) => void;
+}) {
   return (
     <div
-      className="flex shrink-0 cursor-grab items-center gap-1 border-b border-foreground/10 px-2 py-1.5 active:cursor-grabbing"
+      role="presentation"
+      className="relative z-30 flex shrink-0 cursor-grab touch-none items-center gap-1 border-b border-foreground/10 px-2 py-1.5 active:cursor-grabbing"
       title="Drag to move"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onMoveStart(e);
+      }}
     >
       <GripVertical className="size-3.5 shrink-0 text-foreground/35" />
       <span className="min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
@@ -2422,7 +2434,14 @@ export function EditableMoodboard({
                       !pendingEmoji &&
                       item.type !== "line" &&
                       item.type !== "arrow" &&
-                      EDGE_HIT_ZONES.map(({ edge, className }) => (
+                      EDGE_HIT_ZONES.filter(
+                        // Text / checklist use a top drag bar — skip mid-north resize
+                        ({ edge }) =>
+                          !(
+                            edge === "n" &&
+                            (item.type === "text" || item.type === "checklist")
+                          ),
+                      ).map(({ edge, className }) => (
                         <div
                           key={edge}
                           role="presentation"
@@ -2486,7 +2505,16 @@ export function EditableMoodboard({
                         }}
                       >
                         {editable ? (
-                          <CardDragBar label={item.label || "Note"} />
+                          <CardDragBar
+                            label={item.label || "Note"}
+                            onMoveStart={(e) => {
+                              const root = (
+                                e.currentTarget as HTMLElement
+                              ).closest("[data-item-id]") as HTMLElement | null;
+                              if (!root) return;
+                              beginItemInteraction(e, item, null, root);
+                            }}
+                          />
                         ) : (
                           item.label && (
                             <p className="shrink-0 px-2 pt-2 text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase md:px-3 md:pt-3">
@@ -2533,6 +2561,13 @@ export function EditableMoodboard({
                             label={
                               item.listKind === "goals" ? "Goals" : "To-do"
                             }
+                            onMoveStart={(e) => {
+                              const root = (
+                                e.currentTarget as HTMLElement
+                              ).closest("[data-item-id]") as HTMLElement | null;
+                              if (!root) return;
+                              beginItemInteraction(e, item, null, root);
+                            }}
                           />
                         ) : (
                           <div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 md:px-3 md:pt-3">
