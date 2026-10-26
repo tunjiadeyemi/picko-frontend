@@ -37,6 +37,7 @@ import {
   RotateCw,
   Share2,
   Square,
+  StickyNote,
   Trash2,
   Type,
   Wand2,
@@ -275,6 +276,14 @@ function newChecklistLine(text = ""): MoodboardChecklistLine {
   return { id: crypto.randomUUID(), text, done: false };
 }
 
+/** Card-style note (bg / sticky) vs free overlay text. */
+function isNoteCard(item: MoodboardLayoutItem) {
+  return (
+    item.type === "text" &&
+    (item.isStickyNote === true || (!!item.bg && item.isStickyNote !== false))
+  );
+}
+
 function isIconAsset(icon?: string, imageUrl?: string) {
   const src = imageUrl || icon;
   if (!src) return false;
@@ -511,15 +520,10 @@ export function EditableMoodboard({
     setSelectedIds([id]);
   }
 
-  function onTextTool() {
+  function addNote() {
     setPendingEmoji(null);
     setCropOpen(false);
     setEmojisOpen(false);
-    // Second click on Text hides font options
-    if (selected?.type === "text") {
-      setSelectedIds([]);
-      return;
-    }
     const z = maxZ(items) + 1;
     const id = crypto.randomUUID();
     persist([
@@ -537,6 +541,33 @@ export function EditableMoodboard({
         bg: "#F3F4F7",
         color: "#0C0E12",
         fontFamily: MOODBOARD_FONTS[0].family,
+        isStickyNote: true,
+      },
+    ]);
+    setSelectedIds([id]);
+  }
+
+  /** Free text overlay — no card chrome, sits on top of anything. */
+  function addFreeText() {
+    setPendingEmoji(null);
+    setCropOpen(false);
+    setEmojisOpen(false);
+    const z = maxZ(items) + 1;
+    const id = crypto.randomUUID();
+    persist([
+      ...items,
+      {
+        id,
+        type: "text",
+        x: 25,
+        y: 35,
+        w: 40,
+        h: 10,
+        z,
+        text: "Type here",
+        color: "#0C0E12",
+        fontFamily: MOODBOARD_FONTS[0].family,
+        isStickyNote: false,
       },
     ]);
     setSelectedIds([id]);
@@ -1754,7 +1785,18 @@ export function EditableMoodboard({
                   type="button"
                   variant="outline"
                   className="h-9 rounded-sm"
-                  onClick={onTextTool}
+                  onClick={addNote}
+                  title="Sticky note card"
+                >
+                  <StickyNote />
+                  Note
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addFreeText}
+                  title="Free text overlay on the board"
                 >
                   <Type />
                   Text
@@ -2283,7 +2325,9 @@ export function EditableMoodboard({
                     key={item.id}
                     data-item-id={item.id}
                     className={`absolute ${
-                      item.type === "line" || item.type === "arrow"
+                      item.type === "line" ||
+                      item.type === "arrow" ||
+                      (item.type === "text" && !isNoteCard(item))
                         ? "overflow-visible"
                         : "overflow-hidden"
                     } ${
@@ -2293,7 +2337,8 @@ export function EditableMoodboard({
                     } ${
                       item.type === "frame" ||
                       item.type === "line" ||
-                      item.type === "arrow"
+                      item.type === "arrow" ||
+                      (item.type === "text" && !isNoteCard(item))
                         ? ""
                         : item.type === "image" && item.cardStyle === "polaroid"
                           ? "shadow-[0_2px_0_rgba(12,14,18,0.08)]"
@@ -2322,19 +2367,22 @@ export function EditableMoodboard({
                             : item.bg || item.color || "#F3F4F7"
                           : item.type === "swatch"
                             ? item.color
-                            : item.type === "text" ||
-                                item.type === "checklist"
+                            : item.type === "checklist" ||
+                                (item.type === "text" && isNoteCard(item))
                               ? item.bg || "#F3F4F7"
-                              : item.type === "line" ||
-                                  item.type === "arrow" ||
-                                  item.type === "icon"
+                              : item.type === "text"
                                 ? "transparent"
-                                : item.type === "image" &&
-                                    item.cardStyle === "polaroid"
-                                  ? item.bg || "#F7F6F2"
-                                  : item.type === "image" && fit === "contain"
-                                    ? "#e9ebf0"
-                                    : undefined,
+                                : item.type === "line" ||
+                                    item.type === "arrow" ||
+                                    item.type === "icon"
+                                  ? "transparent"
+                                  : item.type === "image" &&
+                                      item.cardStyle === "polaroid"
+                                    ? item.bg || "#F7F6F2"
+                                    : item.type === "image" &&
+                                        fit === "contain"
+                                      ? "#e9ebf0"
+                                      : undefined,
                       border:
                         item.type === "frame" && item.zone
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
@@ -2435,11 +2483,12 @@ export function EditableMoodboard({
                       item.type !== "line" &&
                       item.type !== "arrow" &&
                       EDGE_HIT_ZONES.filter(
-                        // Text / checklist use a top drag bar — skip mid-north resize
+                        // Note cards / checklists use a top drag bar — skip mid-north resize
                         ({ edge }) =>
                           !(
                             edge === "n" &&
-                            (item.type === "text" || item.type === "checklist")
+                            (item.type === "checklist" ||
+                              (item.type === "text" && isNoteCard(item)))
                           ),
                       ).map(({ edge, className }) => (
                         <div
@@ -2495,7 +2544,7 @@ export function EditableMoodboard({
                         {item.label || item.color}
                       </div>
                     )}
-                    {item.type === "text" && (
+                    {item.type === "text" && isNoteCard(item) && (
                       <div
                         className="flex h-full min-h-0 flex-col"
                         style={{
@@ -2547,6 +2596,67 @@ export function EditableMoodboard({
                             />
                           ) : (
                             <p className="text-sm leading-snug">{item.text}</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {item.type === "text" && !isNoteCard(item) && (
+                      <div
+                        className="relative flex h-full min-h-0 flex-col"
+                        style={{
+                          fontFamily:
+                            item.fontFamily || MOODBOARD_FONTS[0].family,
+                          color: item.color || "#0C0E12",
+                        }}
+                      >
+                        {editable && isSelected && (
+                          <button
+                            type="button"
+                            title="Drag to move"
+                            className="absolute -left-1 top-1/2 z-30 flex size-7 -translate-x-full -translate-y-1/2 cursor-grab items-center justify-center touch-none text-foreground/45 hover:text-foreground active:cursor-grabbing"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              const root = (
+                                e.currentTarget as HTMLElement
+                              ).closest(
+                                "[data-item-id]",
+                              ) as HTMLElement | null;
+                              if (!root) return;
+                              beginItemInteraction(e, item, null, root);
+                            }}
+                          >
+                            <GripVertical className="size-3.5" />
+                          </button>
+                        )}
+                        <div
+                          className="flex min-h-0 flex-1 flex-col"
+                          onPointerDown={
+                            editable
+                              ? (ev) =>
+                                  stopEditZonePointer(ev, () =>
+                                    setSelectedIds([item.id]),
+                                  )
+                              : undefined
+                          }
+                        >
+                          {editable ? (
+                            <textarea
+                              className="min-h-0 flex-1 resize-none bg-transparent text-base leading-tight font-medium outline-none md:text-lg"
+                              value={item.text || ""}
+                              placeholder="Type…"
+                              onChange={(ev) =>
+                                updateText(item.id, ev.target.value)
+                              }
+                              style={{
+                                fontFamily:
+                                  item.fontFamily || MOODBOARD_FONTS[0].family,
+                              }}
+                            />
+                          ) : (
+                            <p className="text-base leading-tight font-medium md:text-lg">
+                              {item.text}
+                            </p>
                           )}
                         </div>
                       </div>

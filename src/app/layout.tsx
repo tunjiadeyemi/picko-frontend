@@ -16,8 +16,9 @@ const display = Unbounded({
 });
 
 export const metadata: Metadata = {
-  title: "Picko — virtual try-on shop",
-  description: "Upload products, save one fittings photo, try anything on.",
+  title: "Picko — moodboard curator",
+  description:
+    "Curate outfits and visual briefs on a shareable moodboard. Pin refs, edit the board, track goals — fashion-first, open to any industry.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

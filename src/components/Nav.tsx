@@ -49,7 +49,7 @@ export function Nav() {
 
   function signOut() {
     clearToken();
-    window.location.href = "/products";
+    window.location.href = "/inspo";
   }
 
   const role = profile?.role ?? null;
@@ -73,11 +73,11 @@ export function Nav() {
           Picko
         </Link>
         <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 md:gap-x-6">
-          <Link href="/products" className={linkClass}>
-            Shop
-          </Link>
           <Link href="/inspo" className={linkClass}>
             Inspo
+          </Link>
+          <Link href="/products" className={linkClass}>
+            Shop
           </Link>
           {role === "vendor" && (
             <>
