@@ -79,7 +79,8 @@ function InspoPageInner() {
   const [pendingSlides, setPendingSlides] = useState<{
     resolve: ResolveResult;
     slides: string[];
-    selected: string;
+    /** Multi-select — order matches tap order */
+    selected: string[];
   } | null>(null);
 
   const canBuild = refs.length > 0;
@@ -112,7 +113,7 @@ function InspoPageInner() {
           setPendingSlides({
             resolve: resolvedRes,
             slides: list,
-            selected: primary,
+            selected: [primary],
           });
         } else {
           addRef(resolvedRes, primary, list);
@@ -151,7 +152,7 @@ function InspoPageInner() {
         setPendingSlides({
           resolve: resolvedRes,
           slides: list,
-          selected: primary,
+          selected: [primary],
         });
       } else {
         addRef(resolvedRes, primary, list);
@@ -182,13 +183,60 @@ function InspoPageInner() {
     ]);
   }
 
-  function confirmPendingSlide() {
+  function togglePendingSlide(src: string) {
+    setPendingSlides((p) => {
+      if (!p) return p;
+      const has = p.selected.includes(src);
+      if (has) {
+        // Keep at least one selected
+        if (p.selected.length <= 1) return p;
+        return { ...p, selected: p.selected.filter((s) => s !== src) };
+      }
+      const room = 6 - refs.length;
+      if (p.selected.length >= room) {
+        setError(`You can add up to ${room} more reference${room === 1 ? "" : "s"} (${6} max)`);
+        return p;
+      }
+      setError(null);
+      return { ...p, selected: [...p.selected, src] };
+    });
+  }
+
+  function selectAllPendingSlides() {
     if (!pendingSlides) return;
-    addRef(
-      pendingSlides.resolve,
-      pendingSlides.selected,
-      pendingSlides.slides,
-    );
+    const room = Math.max(0, 6 - refs.length);
+    if (!room) {
+      setError("You already have 6 references");
+      return;
+    }
+    setError(null);
+    const next = pendingSlides.slides.slice(0, room);
+    setPendingSlides({ ...pendingSlides, selected: next });
+  }
+
+  function confirmPendingSlides() {
+    if (!pendingSlides || !pendingSlides.selected.length) return;
+    const room = 6 - refs.length;
+    if (room <= 0) {
+      setError("You can add up to 6 references");
+      return;
+    }
+    const chosen = pendingSlides.selected.slice(0, room);
+    const { resolve: resolvedRes, slides } = pendingSlides;
+    setRefs((prev) => [
+      ...prev,
+      ...chosen.map((src) => ({
+        id: crypto.randomUUID(),
+        imageUrl: src,
+        title: resolvedRes.title,
+        source: resolvedRes.source,
+        slides,
+        selected: src,
+      })),
+    ]);
+    if (pendingSlides.selected.length > room) {
+      setError(`Added ${room} slide${room === 1 ? "" : "s"} (max 6 references)`);
+    }
     setPendingSlides(null);
     setUrl("");
   }
@@ -377,25 +425,42 @@ function InspoPageInner() {
 
       {pendingIsCarousel && pendingSlides && (
         <section className="mt-8 space-y-4 border border-foreground/10 bg-card/40 p-4 md:p-5">
-          <div>
-            <h2 className="text-sm font-semibold tracking-wide uppercase">
-              Pick a slide
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              This post has {pendingSlides.slides.length} images. Choose one to
-              add as a reference.
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold tracking-wide uppercase">
+                Pick slides
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                This post has {pendingSlides.slides.length} images. Select one
+                or more ({pendingSlides.selected.length} selected
+                {refs.length > 0
+                  ? ` · ${Math.max(0, 6 - refs.length)} slot${
+                      6 - refs.length === 1 ? "" : "s"
+                    } left`
+                  : ""}
+                ).
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-sm"
+              onClick={selectAllPendingSlides}
+              disabled={refs.length >= 6}
+            >
+              Select all
+            </Button>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {pendingSlides.slides.map((src, i) => {
-              const active = pendingSlides.selected === src;
+              const active = pendingSlides.selected.includes(src);
+              const order = pendingSlides.selected.indexOf(src);
               return (
                 <button
                   key={`${src}-${i}`}
                   type="button"
-                  onClick={() =>
-                    setPendingSlides((p) => (p ? { ...p, selected: src } : p))
-                  }
+                  onClick={() => togglePendingSlide(src)}
+                  aria-pressed={active}
                   className={`relative overflow-hidden border text-left transition ${
                     active
                       ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
@@ -411,18 +476,39 @@ function InspoPageInner() {
                   <span className="absolute left-2 top-2 bg-black/70 px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-wide text-white uppercase">
                     {i + 1}
                   </span>
+                  {active && (
+                    <span className="absolute right-2 top-2 flex size-6 items-center justify-center bg-[var(--signal)] text-[0.7rem] font-bold text-white">
+                      {order + 1}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
-          <Button
-            type="button"
-            onClick={confirmPendingSlide}
-            className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
-          >
-            <Plus />
-            Add this slide
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={confirmPendingSlides}
+              disabled={!pendingSlides.selected.length || refs.length >= 6}
+              className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
+            >
+              <Plus />
+              {pendingSlides.selected.length <= 1
+                ? "Add this slide"
+                : `Add ${pendingSlides.selected.length} slides`}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-sm"
+              onClick={() => {
+                setPendingSlides(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
         </section>
       )}
 

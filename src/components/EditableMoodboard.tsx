@@ -441,6 +441,12 @@ export function EditableMoodboard({
   const [urlPinOpen, setUrlPinOpen] = useState(false);
   const [pinUrlDraft, setPinUrlDraft] = useState("");
   const [pinningUrl, setPinningUrl] = useState(false);
+  const [pendingCarousel, setPendingCarousel] = useState<{
+    slides: string[];
+    selected: string[];
+    label: string;
+    isIg: boolean;
+  } | null>(null);
   const [servicePinOpen, setServicePinOpen] = useState(false);
   const [serviceUrlDraft, setServiceUrlDraft] = useState("");
   const [serviceCategoryDraft, setServiceCategoryDraft] =
@@ -1559,49 +1565,78 @@ export function EditableMoodboard({
     pinImage(m.imageUrl, m.title);
   }
 
+  function pinImagesFromCarousel(
+    slides: string[],
+    label: string,
+    isIg: boolean,
+  ) {
+    if (!slides.length) return;
+    let z = maxZ(items);
+    const additions: MoodboardLayoutItem[] = slides.map((imageUrl, i) => {
+      z += 1;
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      return {
+        id: crypto.randomUUID(),
+        type: "image" as const,
+        x: 18 + col * 22,
+        y: 16 + row * 28,
+        w: isIg ? 20 : 22,
+        h: isIg ? 28 : 26,
+        z,
+        imageUrl,
+        label:
+          slides.length > 1
+            ? `${label.slice(0, 36)} · ${i + 1}`.slice(0, 48)
+            : label.slice(0, 48),
+        cardStyle: isIg ? ("polaroid" as const) : ("plain" as const),
+        bg: isIg ? "#F7F6F2" : undefined,
+        rotate: isIg ? (i % 2 === 0 ? -1.6 : 1.4) : undefined,
+      };
+    });
+    persist([...items, ...additions]);
+    setSelectedIds(additions.map((a) => a.id));
+  }
+
   async function pinFromUrl(raw: string) {
     const url = raw.trim();
     if (!url || pinningUrl) return;
     setPinningUrl(true);
     setError(null);
+    setPendingCarousel(null);
     try {
       const resolved = await api<ResolveResult>("/inspo/resolve", {
         method: "POST",
         body: { url },
         auth: false,
       });
-      const imageUrl =
-        resolved.imageUrl ||
-        resolved.images?.find((u) => Boolean(u)) ||
-        "";
-      if (!imageUrl) throw new Error("No image found at that link");
+      const slides = (
+        resolved.images?.length
+          ? resolved.images
+          : resolved.imageUrl
+            ? [resolved.imageUrl]
+            : []
+      ).filter(Boolean);
+      if (!slides.length) throw new Error("No image found at that link");
       const handle = (resolved.handle || "").replace(/^@/, "");
-      const label =
+      const label = (
         (handle ? `@${handle}` : null) ||
         resolved.authorName ||
         resolved.title ||
-        "From URL";
-      const z = maxZ(items) + 1;
-      const id = crypto.randomUUID();
+        "From URL"
+      ).slice(0, 48);
       const isIg = resolved.source === "instagram";
-      persist([
-        ...items,
-        {
-          id,
-          type: "image",
-          x: 28,
-          y: 22,
-          w: isIg ? 26 : 28,
-          h: isIg ? 36 : 34,
-          z,
-          imageUrl,
-          label: label.slice(0, 48),
-          cardStyle: isIg ? "polaroid" : "plain",
-          bg: isIg ? "#F7F6F2" : undefined,
-          rotate: isIg ? -1.6 : undefined,
-        },
-      ]);
-      setSelectedIds([id]);
+      if (slides.length > 1) {
+        setPendingCarousel({
+          slides,
+          selected: [slides[0]!],
+          label,
+          isIg,
+        });
+        setPinUrlDraft("");
+        return;
+      }
+      pinImagesFromCarousel(slides, label, isIg);
       setPinUrlDraft("");
       setUrlPinOpen(false);
     } catch (err) {
@@ -1611,6 +1646,28 @@ export function EditableMoodboard({
     } finally {
       setPinningUrl(false);
     }
+  }
+
+  function toggleCarouselSlide(src: string) {
+    setPendingCarousel((p) => {
+      if (!p) return p;
+      if (p.selected.includes(src)) {
+        if (p.selected.length <= 1) return p;
+        return { ...p, selected: p.selected.filter((s) => s !== src) };
+      }
+      return { ...p, selected: [...p.selected, src] };
+    });
+  }
+
+  function confirmCarouselPins() {
+    if (!pendingCarousel?.selected.length) return;
+    pinImagesFromCarousel(
+      pendingCarousel.selected,
+      pendingCarousel.label,
+      pendingCarousel.isIg,
+    );
+    setPendingCarousel(null);
+    setUrlPinOpen(false);
   }
 
   async function exportPng(kind: "feed" | "story") {
@@ -2465,6 +2522,7 @@ export function EditableMoodboard({
                   className={`h-9 rounded-sm ${urlPinOpen ? "border-[var(--signal)]" : ""}`}
                   onClick={() => {
                     setUrlPinOpen((v) => !v);
+                    setPendingCarousel(null);
                     setServicePinOpen(false);
                     setEmojisOpen(false);
                     setPendingEmoji(null);
@@ -3036,35 +3094,110 @@ export function EditableMoodboard({
             {toolGroup === "add" && urlPinOpen && (
               <>
                 <span className="basis-full h-0 w-full" />
-                <form
-                  className="flex w-full max-w-md flex-wrap items-center gap-1.5 sm:flex-nowrap"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void pinFromUrl(pinUrlDraft);
-                  }}
-                >
-                  <Input
-                    value={pinUrlDraft}
-                    onChange={(e) => setPinUrlDraft(e.target.value)}
-                    placeholder="Paste Instagram, product, or image URL"
-                    className="h-9 min-w-0 flex-1 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_92%,white)]"
-                    disabled={pinningUrl}
-                    autoFocus
-                  />
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    className="h-9 shrink-0 rounded-sm"
-                    disabled={pinningUrl || !pinUrlDraft.trim()}
+                {!pendingCarousel && (
+                  <form
+                    className="flex w-full max-w-md flex-wrap items-center gap-1.5 sm:flex-nowrap"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void pinFromUrl(pinUrlDraft);
+                    }}
                   >
-                    {pinningUrl ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      <Link2 />
-                    )}
-                    Pin
-                  </Button>
-                </form>
+                    <Input
+                      value={pinUrlDraft}
+                      onChange={(e) => setPinUrlDraft(e.target.value)}
+                      placeholder="Paste Instagram, product, or image URL"
+                      className="h-9 min-w-0 flex-1 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_92%,white)]"
+                      disabled={pinningUrl}
+                      autoFocus
+                    />
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      className="h-9 shrink-0 rounded-sm"
+                      disabled={pinningUrl || !pinUrlDraft.trim()}
+                    >
+                      {pinningUrl ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <Link2 />
+                      )}
+                      Pin
+                    </Button>
+                  </form>
+                )}
+                {pendingCarousel && (
+                  <div className="flex w-full max-w-xl flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[0.7rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                        Pick slides · {pendingCarousel.selected.length} selected
+                      </p>
+                      <div className="flex gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-8 rounded-sm text-xs"
+                          onClick={() =>
+                            setPendingCarousel((p) =>
+                              p ? { ...p, selected: [...p.slides] } : p,
+                            )
+                          }
+                        >
+                          All
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-8 rounded-sm text-xs"
+                          onClick={() => setPendingCarousel(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-8 rounded-sm text-xs border-[var(--signal)]"
+                          onClick={confirmCarouselPins}
+                          disabled={!pendingCarousel.selected.length}
+                        >
+                          <Plus className="size-3.5" />
+                          Pin {pendingCarousel.selected.length}
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="flex max-w-full gap-1.5 overflow-x-auto pb-1">
+                      {pendingCarousel.slides.map((src, i) => {
+                        const active = pendingCarousel.selected.includes(src);
+                        const order = pendingCarousel.selected.indexOf(src);
+                        return (
+                          <button
+                            key={`${src}-${i}`}
+                            type="button"
+                            title={`Slide ${i + 1}`}
+                            aria-pressed={active}
+                            onClick={() => toggleCarouselSlide(src)}
+                            className={`relative size-14 shrink-0 overflow-hidden border ${
+                              active
+                                ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/40"
+                                : "border-foreground/15 hover:border-foreground/40"
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={mediaDisplayUrl(src)}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                            {active && (
+                              <span className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center bg-[var(--signal)] text-[0.55rem] font-bold text-white">
+                                {order + 1}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
