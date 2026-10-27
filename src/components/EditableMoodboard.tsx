@@ -64,6 +64,7 @@ import {
   OUTFIT_ZONES,
   applyAestheticPreset,
 } from "@/lib/moodboard-presets";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import type {
   MoodboardChecklistLine,
   MoodboardLayoutItem,
@@ -98,7 +99,7 @@ function ToolLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** Top strip — grip moves the card; optional editable title (notes). */
+/** Top strip — drag anywhere to move; click (no drag) focuses the title. */
 function CardDragBar({
   label,
   onMoveStart,
@@ -108,31 +109,63 @@ function CardDragBar({
   onMoveStart: (e: ReactPointerEvent) => void;
   onLabelChange?: (value: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const gestureRef = useRef<{
+    x: number;
+    y: number;
+    moved: boolean;
+    wantFocus: boolean;
+  } | null>(null);
+
   return (
-    <div className="relative z-30 flex shrink-0 items-center gap-1 border-b border-foreground/10 px-2 py-1.5">
-      <button
-        type="button"
-        title="Drag to move"
-        className="flex shrink-0 cursor-grab touch-none items-center justify-center text-foreground/35 hover:text-foreground/60 active:cursor-grabbing"
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          onMoveStart(e);
-        }}
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+    <div
+      role="presentation"
+      title="Drag to move"
+      className="relative z-30 flex shrink-0 cursor-grab touch-none items-center gap-1 border-b border-foreground/10 px-2.5 py-2.5 active:cursor-grabbing md:px-2 md:py-1.5"
+      onPointerDown={(e) => {
+        const wantFocus = !!(e.target as HTMLElement).closest("input");
+        gestureRef.current = {
+          x: e.clientX,
+          y: e.clientY,
+          moved: false,
+          wantFocus,
+        };
+        e.stopPropagation();
+        e.preventDefault();
+        const onMove = (ev: PointerEvent) => {
+          const g = gestureRef.current;
+          if (!g || g.moved) return;
+          if (Math.hypot(ev.clientX - g.x, ev.clientY - g.y) > 4) {
+            g.moved = true;
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          const g = gestureRef.current;
+          gestureRef.current = null;
+          if (g && !g.moved && g.wantFocus) {
+            inputRef.current?.focus();
+            inputRef.current?.select();
+          }
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        onMoveStart(e);
+      }}
+    >
+      <GripVertical className="pointer-events-none size-4 shrink-0 text-foreground/35 md:size-3.5" />
       {onLabelChange ? (
         <input
-          className="min-w-0 flex-1 bg-transparent text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase outline-none placeholder:text-foreground/30"
+          ref={inputRef}
+          className="min-w-0 flex-1 cursor-text bg-transparent text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase outline-none placeholder:text-foreground/30 md:text-[0.6rem]"
           value={label}
           placeholder="Title…"
           aria-label="Note title"
-          onPointerDown={(e) => e.stopPropagation()}
           onChange={(e) => onLabelChange(e.target.value)}
         />
       ) : (
-        <span className="min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        <span className="pointer-events-none min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
           {label}
         </span>
       )}
@@ -186,40 +219,51 @@ function clampZoom(z: number) {
 }
 
 /** Invisible grab strips along each edge / corner (no visible chrome). */
-const EDGE_HIT_ZONES: { edge: Edge; className: string }[] = [
-  {
-    edge: "n",
-    className: "left-[8%] right-[8%] top-0 h-3 cursor-ns-resize",
-  },
-  {
-    edge: "s",
-    className: "left-[8%] right-[8%] bottom-0 h-3 cursor-ns-resize",
-  },
-  {
-    edge: "e",
-    className: "top-[8%] bottom-[8%] right-0 w-3 cursor-ew-resize",
-  },
-  {
-    edge: "w",
-    className: "top-[8%] bottom-[8%] left-0 w-3 cursor-ew-resize",
-  },
-  {
-    edge: "nw",
-    className: "left-0 top-0 size-3 cursor-nwse-resize",
-  },
-  {
-    edge: "ne",
-    className: "right-0 top-0 size-3 cursor-nesw-resize",
-  },
-  {
-    edge: "sw",
-    className: "bottom-0 left-0 size-3 cursor-nesw-resize",
-  },
-  {
-    edge: "se",
-    className: "bottom-0 right-0 size-3 cursor-nwse-resize",
-  },
-];
+function edgeHitZones(mobile: boolean): { edge: Edge; className: string }[] {
+  // Mobile: larger corners only — mid-edge strips cause accidental resize vs move.
+  if (mobile) {
+    return [
+      { edge: "nw", className: "left-0 top-0 size-5 cursor-nwse-resize" },
+      { edge: "ne", className: "right-0 top-0 size-5 cursor-nesw-resize" },
+      { edge: "sw", className: "bottom-0 left-0 size-5 cursor-nesw-resize" },
+      { edge: "se", className: "bottom-0 right-0 size-5 cursor-nwse-resize" },
+    ];
+  }
+  return [
+    {
+      edge: "n",
+      className: "left-[8%] right-[8%] top-0 h-3 cursor-ns-resize",
+    },
+    {
+      edge: "s",
+      className: "left-[8%] right-[8%] bottom-0 h-3 cursor-ns-resize",
+    },
+    {
+      edge: "e",
+      className: "top-[8%] bottom-[8%] right-0 w-3 cursor-ew-resize",
+    },
+    {
+      edge: "w",
+      className: "top-[8%] bottom-[8%] left-0 w-3 cursor-ew-resize",
+    },
+    {
+      edge: "nw",
+      className: "left-0 top-0 size-3 cursor-nwse-resize",
+    },
+    {
+      edge: "ne",
+      className: "right-0 top-0 size-3 cursor-nesw-resize",
+    },
+    {
+      edge: "sw",
+      className: "bottom-0 left-0 size-3 cursor-nesw-resize",
+    },
+    {
+      edge: "se",
+      className: "bottom-0 right-0 size-3 cursor-nwse-resize",
+    },
+  ];
+}
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -352,6 +396,9 @@ export function EditableMoodboard({
   onBoardUpdate,
   editable = true,
 }: Props) {
+  const isMobile = useIsMobile();
+  const isMobileRef = useRef(isMobile);
+  isMobileRef.current = isMobile;
   const boardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const boardScrollRef = useRef<HTMLDivElement>(null);
@@ -364,6 +411,9 @@ export function EditableMoodboard({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [hoverEdge, setHoverEdge] = useState<Edge | null>(null);
   const dragRef = useRef<DragMode | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   /** After resize, offer Fill vs Fit on this image */
   const [fitChooserId, setFitChooserId] = useState<string | null>(null);
   const [customColors, setCustomColors] = useState<string[]>([]);
@@ -390,9 +440,7 @@ export function EditableMoodboard({
   >(null);
   const [editKey, setEditKey] = useState<string | null>(board.editKey ?? null);
   const [shareUrl, setShareUrl] = useState<string | null>(
-    board.shareSlug
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/boards/${board.shareSlug}`
-      : null,
+    board.shareSlug ? `/boards/${board.shareSlug}` : null,
   );
   const [copied, setCopied] = useState<"view" | "edit" | false>(false);
   const [error, setError] = useState<string | null>(null);
@@ -458,6 +506,14 @@ export function EditableMoodboard({
     }
   }, [board.shareSlug]);
 
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+      dragRef.current = null;
+    };
+  }, []);
+
   /** ⌘/Ctrl + wheel zooms; otherwise wheel scrolls the board when sticky. */
   useEffect(() => {
     const stage = stageRef.current;
@@ -499,13 +555,34 @@ export function EditableMoodboard({
   /** Keep React state in sync with the browser Fullscreen API (Esc, OS exit, etc.). */
   useEffect(() => {
     const onChange = () => {
+      // Mobile uses CSS immersive mode — don't let API clear it accidentally
+      if (isMobileRef.current) return;
       setBoardFullscreen(document.fullscreenElement === stageRef.current);
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  useEffect(() => {
+    if (!boardFullscreen || !isMobile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setBoardFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [boardFullscreen, isMobile]);
+
   async function toggleBoardFullscreen() {
+    // iOS / small screens: CSS immersive stage under the nav (Fullscreen API is weak)
+    if (isMobileRef.current) {
+      setBoardFullscreen((v) => !v);
+      return;
+    }
     const el = stageRef.current;
     if (!el) return;
     try {
@@ -515,7 +592,8 @@ export function EditableMoodboard({
         await el.requestFullscreen();
       }
     } catch {
-      // Permissions / unsupported — ignore
+      // Fallback to CSS immersive if Fullscreen API fails
+      setBoardFullscreen((v) => !v);
     }
   }
 
@@ -1434,6 +1512,77 @@ export function EditableMoodboard({
     setFitChooserId(null);
   }
 
+  function applyDragAt(clientX: number, clientY: number) {
+    const drag = dragRef.current;
+    const boardEl = boardRef.current;
+    if (!drag || !boardEl) return;
+    const boardRect = boardEl.getBoundingClientRect();
+    const bw = Math.max(boardRect.width, 1);
+    const bh = Math.max(boardRect.height, 1);
+    const dx = ((clientX - drag.startX) / bw) * 100;
+    const dy = ((clientY - drag.startY) / bh) * 100;
+    const orig = drag.orig;
+    const id = drag.id;
+
+    setItems((prev) => {
+      const next = prev.map((it) => {
+        if (it.id !== id) return it;
+        if (drag.kind === "move") {
+          return {
+            ...it,
+            x: clamp(orig.x + dx, 0, 100 - it.w),
+            y: clamp(orig.y + dy, 0, 100 - it.h),
+          };
+        }
+        const edge = drag.edge;
+        let x = orig.x;
+        let y = orig.y;
+        let w = orig.w;
+        let h = orig.h;
+        if (edge.includes("e")) w = clamp(orig.w + dx, MIN_W, 100 - orig.x);
+        if (edge.includes("s")) h = clamp(orig.h + dy, MIN_H, 100 - orig.y);
+        if (edge.includes("w")) {
+          const nextW = clamp(orig.w - dx, MIN_W, orig.x + orig.w);
+          x = orig.x + orig.w - nextW;
+          w = nextW;
+        }
+        if (edge.includes("n")) {
+          const nextH = clamp(orig.h - dy, MIN_H, orig.y + orig.h);
+          y = orig.y + orig.h - nextH;
+          h = nextH;
+        }
+        return {
+          ...it,
+          x,
+          y,
+          w: Math.max(MIN_W, w),
+          h: Math.max(MIN_H, h),
+        };
+      });
+      itemsRef.current = next;
+      return next;
+    });
+  }
+
+  function endItemDrag() {
+    const drag = dragRef.current;
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+    stageRef.current?.classList.remove("moodboard-stage-dragging");
+    if (!drag) return;
+    dragRef.current = null;
+    if (
+      drag.kind === "resize" &&
+      drag.orig.type === "image" &&
+      drag.orig.imageUrl
+    ) {
+      setFitChooserId(drag.id);
+    }
+    requestAnimationFrame(() => {
+      onBoardUpdate?.(boardMeta(itemsRef.current));
+    });
+  }
+
   function beginItemInteraction(
     e: ReactPointerEvent,
     item: MoodboardLayoutItem,
@@ -1449,29 +1598,67 @@ export function EditableMoodboard({
       );
       return;
     }
+    // Drop any in-flight drag before starting a new one
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+    dragRef.current = null;
+
     setSelectedIds([item.id]);
     if (fitChooserId && fitChooserId !== item.id) setFitChooserId(null);
     setItems((prev) => {
       const top = maxZ(prev) + 1;
       return prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
     });
+    const startX = e.clientX;
+    const startY = e.clientY;
+    // Snapshot layout from the live list — `item` can be a stale render closure.
+    const live = itemsRef.current.find((i) => i.id === item.id) ?? item;
     dragRef.current = edge
       ? {
           kind: "resize",
           id: item.id,
           edge,
-          startX: e.clientX,
-          startY: e.clientY,
-          orig: { ...item },
+          startX,
+          startY,
+          orig: { ...live },
         }
       : {
           kind: "move",
           id: item.id,
-          startX: e.clientX,
-          startY: e.clientY,
-          orig: { ...item },
+          startX,
+          startY,
+          orig: { ...live },
         };
-    captureEl.setPointerCapture(e.pointerId);
+
+    const pointerId = e.pointerId;
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      ev.preventDefault();
+      applyDragAt(ev.clientX, ev.clientY);
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      endItemDrag();
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    dragCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      try {
+        captureEl.releasePointerCapture(pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+    stageRef.current?.classList.add("moodboard-stage-dragging");
+    try {
+      captureEl.setPointerCapture(pointerId);
+    } catch {
+      /* ignore */
+    }
   }
 
   function onEdgeHitPointerDown(
@@ -1510,12 +1697,21 @@ export function EditableMoodboard({
     e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
     const rect = el.getBoundingClientRect();
-    const edge = hitEdge(
-      e.clientX - rect.left,
-      e.clientY - rect.top,
-      rect.width,
-      rect.height,
-    );
+    // Notes / checklists use a top drag bar — never treat the chrome as north-resize
+    // (that made sticky notes feel like they “snap” or stretch instead of moving).
+    const usesDragBar =
+      item.type === "checklist" ||
+      (item.type === "text" && isNoteCard(item));
+    // On mobile, prefer move unless the pointer is clearly on a corner (zones handle that).
+    const edge =
+      usesDragBar || isMobileRef.current
+        ? null
+        : hitEdge(
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+            rect.width,
+            rect.height,
+          );
     beginItemInteraction(e, item, edge, el);
   }
 
@@ -1565,6 +1761,14 @@ export function EditableMoodboard({
 
     if (!dragRef.current) {
       const el = e.currentTarget as HTMLElement;
+      const usesDragBar =
+        item.type === "checklist" ||
+        (item.type === "text" && isNoteCard(item));
+      if (usesDragBar || isMobileRef.current) {
+        setHoverEdge(null);
+        el.style.cursor = "move";
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const edge = hitEdge(
         e.clientX - rect.left,
@@ -1578,73 +1782,12 @@ export function EditableMoodboard({
     }
 
     if (dragRef.current.id !== item.id) return;
-    const boardRect = boardEl.getBoundingClientRect();
-    const bw = Math.max(boardRect.width, 1);
-    const bh = Math.max(boardRect.height, 1);
-    const dx = ((e.clientX - dragRef.current.startX) / bw) * 100;
-    const dy = ((e.clientY - dragRef.current.startY) / bh) * 100;
-    const orig = dragRef.current.orig;
-
-    setItems((prev) =>
-      prev.map((it) => {
-        if (it.id !== item.id) return it;
-        if (dragRef.current?.kind === "move") {
-          return {
-            ...it,
-            x: clamp(orig.x + dx, 0, 100 - it.w),
-            y: clamp(orig.y + dy, 0, 100 - it.h),
-          };
-        }
-        if (dragRef.current?.kind === "resize") {
-          const edge = dragRef.current.edge;
-          let x = orig.x;
-          let y = orig.y;
-          let w = orig.w;
-          let h = orig.h;
-          if (edge.includes("e")) w = clamp(orig.w + dx, MIN_W, 100 - orig.x);
-          if (edge.includes("s")) h = clamp(orig.h + dy, MIN_H, 100 - orig.y);
-          if (edge.includes("w")) {
-            const nextW = clamp(orig.w - dx, MIN_W, orig.x + orig.w);
-            x = orig.x + orig.w - nextW;
-            w = nextW;
-          }
-          if (edge.includes("n")) {
-            const nextH = clamp(orig.h - dy, MIN_H, orig.y + orig.h);
-            y = orig.y + orig.h - nextH;
-            h = nextH;
-          }
-          return {
-            ...it,
-            x,
-            y,
-            w: Math.max(MIN_W, w),
-            h: Math.max(MIN_H, h),
-          };
-        }
-        return it;
-      }),
-    );
+    e.preventDefault();
+    applyDragAt(e.clientX, e.clientY);
   }
 
-  function onItemPointerUp(e: ReactPointerEvent) {
-    const drag = dragRef.current;
-    if (!drag) return;
-    dragRef.current = null;
-    try {
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-    if (
-      drag.kind === "resize" &&
-      drag.orig.type === "image" &&
-      drag.orig.imageUrl
-    ) {
-      // Offer Fill vs Contain whenever an image frame was resized
-      setFitChooserId(drag.id);
-    }
-    // Notify parent after paint — never inside a setState updater (can run during render).
-    onBoardUpdate?.(boardMeta(items));
+  function onItemPointerUp() {
+    endItemDrag();
   }
 
   function updateText(id: string, text: string) {
@@ -1768,17 +1911,23 @@ export function EditableMoodboard({
   const shellWidthPct = Math.max(canvasWidthPct, 100);
 
   return (
-    <section className="picko-rise space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="max-w-2xl">
-          <h2 className="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+    <section
+      className={`picko-rise ${boardFullscreen && isMobile ? "space-y-0" : "space-y-4 md:space-y-6"}`}
+    >
+      <div
+        className={`flex flex-wrap items-end justify-between gap-2 md:gap-4 ${
+          boardFullscreen && isMobile ? "hidden" : ""
+        }`}
+      >
+        <div className="min-w-0 max-w-2xl">
+          <h2 className="font-display truncate text-xl font-semibold tracking-tight sm:text-3xl md:text-4xl">
             {board.title}
           </h2>
-          <p className="mt-2 text-[0.7rem] tracking-[0.16em] text-muted-foreground uppercase">
+          <p className="mt-1 text-[0.65rem] tracking-[0.16em] text-muted-foreground uppercase md:mt-2 md:text-[0.7rem]">
             Aesthetic · {board.aesthetic}
           </p>
           {board.description && (
-            <p className="mt-3 text-sm leading-relaxed text-foreground/80">
+            <p className="mt-2 hidden text-sm leading-relaxed text-foreground/80 md:mt-3 md:block">
               {board.description}
             </p>
           )}
@@ -1786,7 +1935,9 @@ export function EditableMoodboard({
       </div>
 
       {!editable && (
-        <div className="flex flex-wrap gap-2">
+        <div
+          className={`flex flex-wrap gap-2 ${boardFullscreen && isMobile ? "hidden" : ""}`}
+        >
           <Button
             type="button"
             variant="outline"
@@ -1819,11 +1970,15 @@ export function EditableMoodboard({
       )}
 
       {shareUrl && (
-        <p className="text-sm text-muted-foreground">
+        <p
+          className={`truncate text-xs text-muted-foreground md:text-sm ${
+            boardFullscreen && isMobile ? "hidden" : ""
+          }`}
+        >
           Share:{" "}
           <a
             href={shareUrl}
-            className="picko-underline break-all text-foreground"
+            className="picko-underline text-foreground"
           >
             {shareUrl}
           </a>
@@ -1842,23 +1997,31 @@ export function EditableMoodboard({
         ref={stageRef}
         className={
           boardFullscreen
-            ? "relative flex h-full min-h-full w-full flex-col bg-[color-mix(in_srgb,var(--mist)_98%,white)]"
-            : "relative sticky top-14 z-20 -mx-4 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
+            ? isMobile
+              ? "fixed inset-x-0 top-14 bottom-0 z-50 flex flex-col bg-[color-mix(in_srgb,var(--mist)_98%,white)]"
+              : "relative flex h-full min-h-full w-full flex-col bg-[color-mix(in_srgb,var(--mist)_98%,white)]"
+            : "relative sticky top-14 z-20 -mx-3 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
         }
       >
-        {/* Floating toolbar: compact when closed, full-bleed when Tools open */}
+        {/* Floating toolbar: bottom dock on mobile, top on desktop */}
         <div
-          className={`pointer-events-none absolute top-3 z-40 flex flex-col gap-2 transition-[left,right,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            utilsVisible
-              ? "right-3 left-3 items-stretch"
-              : "right-3 left-auto items-end"
+          className={`pointer-events-none absolute z-40 flex flex-col gap-2 transition-[left,right,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isMobile
+              ? `bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-2 right-2 items-stretch`
+              : utilsVisible
+                ? "top-3 right-3 left-3 items-stretch"
+                : "top-3 right-3 left-auto items-end"
           }`}
         >
           <motion.div
             layout
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className={`pointer-events-auto flex flex-wrap items-center gap-2 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md ${
-              utilsVisible ? "w-full justify-between" : "w-fit justify-end"
+            className={`pointer-events-auto flex items-center gap-2 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md ${
+              isMobile
+                ? "w-full flex-nowrap justify-between"
+                : utilsVisible
+                  ? "w-full flex-wrap justify-between"
+                  : "w-fit flex-wrap justify-end"
             }`}
           >
           <AnimatePresence initial={false} mode="popLayout">
@@ -1869,7 +2032,11 @@ export function EditableMoodboard({
                 animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
                 exit={{ opacity: 0, x: 10, filter: "blur(4px)" }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+                className={
+                  isMobile
+                    ? "moodboard-tool-rail min-w-0 flex-1"
+                    : "flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+                }
               >
             <input
               ref={vectorInputRef}
@@ -1989,7 +2156,7 @@ export function EditableMoodboard({
                 title={utilsVisible ? "Hide tools" : "Show tools"}
               >
                 {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
-                Tools
+                <span className="hidden sm:inline">Tools</span>
               </Button>
             )}
           </div>
@@ -1999,11 +2166,15 @@ export function EditableMoodboard({
           {editable && utilsVisible && toolGroup && (
             <motion.div
               key={toolGroup}
-              initial={{ opacity: 0, y: -10, scale: 0.98, filter: "blur(4px)" }}
+              initial={{ opacity: 0, y: isMobile ? 10 : -10, scale: 0.98, filter: "blur(4px)" }}
               animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -6, scale: 0.98, filter: "blur(3px)" }}
+              exit={{ opacity: 0, y: isMobile ? 6 : -6, scale: 0.98, filter: "blur(3px)" }}
               transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto flex w-full flex-wrap items-center gap-1.5 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md [&_button]:bg-[color-mix(in_srgb,var(--paper)_90%,white)] [&_button:hover]:bg-white"
+              className={`pointer-events-auto w-full rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md [&_button]:bg-[color-mix(in_srgb,var(--paper)_90%,white)] [&_button:hover]:bg-white ${
+                isMobile
+                  ? "moodboard-tool-rail items-center"
+                  : "flex flex-wrap items-center gap-1.5"
+              }`}
             >
             {toolGroup === "add" && (
               <>
@@ -2458,7 +2629,13 @@ export function EditableMoodboard({
                   }
                 >
                   {saving ? <Loader2 className="animate-spin" /> : <Share2 />}
-                  {getToken() ? "Save to library" : "Sign in to save"}
+                  {getToken()
+                    ? isMobile
+                      ? "Save"
+                      : "Save to library"
+                    : isMobile
+                      ? "Sign in"
+                      : "Sign in to save"}
                 </Button>
                 <Button
                   type="button"
@@ -2467,7 +2644,11 @@ export function EditableMoodboard({
                   onClick={() => copyShare("view")}
                 >
                   {copied === "view" ? <Check /> : <Copy />}
-                  {copied === "view" ? "Copied" : "View link"}
+                  {copied === "view"
+                    ? "Copied"
+                    : isMobile
+                      ? "View"
+                      : "View link"}
                 </Button>
                 <Button
                   type="button"
@@ -2476,7 +2657,11 @@ export function EditableMoodboard({
                   onClick={() => copyShare("edit")}
                 >
                   {copied === "edit" ? <Check /> : <Copy />}
-                  {copied === "edit" ? "Copied" : "Edit link"}
+                  {copied === "edit"
+                    ? "Copied"
+                    : isMobile
+                      ? "Edit"
+                      : "Edit link"}
                 </Button>
                 <Button
                   type="button"
@@ -2527,7 +2712,7 @@ export function EditableMoodboard({
                   ) : (
                     <Clapperboard />
                   )}
-                  Generate motion
+                  {isMobile ? "Motion" : "Generate motion"}
                   {!isPro && (
                     <span className="text-[0.65rem] font-semibold opacity-70">
                       Pro
@@ -2549,7 +2734,7 @@ export function EditableMoodboard({
                   }}
                 >
                   <Presentation />
-                  Generate presentation
+                  {isMobile ? "Present" : "Generate presentation"}
                   {!isPro && (
                     <span className="text-[0.65rem] font-semibold opacity-70">
                       Pro
@@ -2663,7 +2848,9 @@ export function EditableMoodboard({
         <div className="relative min-h-0 flex-1">
           <div
             ref={boardScrollRef}
-            className="h-full overflow-auto overscroll-contain"
+            className={`h-full overflow-auto overscroll-contain ${
+              isMobile && editable && utilsVisible ? "pb-32" : isMobile ? "pb-16" : ""
+            }`}
           >
             <div
               className="flex min-h-full min-w-full justify-center"
@@ -2876,11 +3063,13 @@ export function EditableMoodboard({
                       !pendingEmoji &&
                       item.type !== "line" &&
                       item.type !== "arrow" &&
-                      EDGE_HIT_ZONES.filter(
-                        // Note cards / checklists use a top drag bar — skip mid-north resize
+                      edgeHitZones(isMobile).filter(
+                        // Note cards / checklists use a top drag bar — skip all north edges
                         ({ edge }) =>
                           !(
-                            edge === "n" &&
+                            (edge === "n" ||
+                              edge === "nw" ||
+                              edge === "ne") &&
                             (item.type === "checklist" ||
                               (item.type === "text" && isNoteCard(item)))
                           ),

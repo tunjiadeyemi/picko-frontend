@@ -427,3 +427,34 @@
 .show-mobile-tile {
   border-radius: 2px;
 }
+
+/* Moodboard editor: horizontal tool rails on small screens */
+.moodboard-tool-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.moodboard-tool-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.moodboard-tool-rail > * {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.moodboard-stage-dragging {
+  touch-action: none;
+}
+
+.moodboard-stage-dragging .overflow-auto {
+  overflow: hidden !important;
+}

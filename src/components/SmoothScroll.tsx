@@ -5,37 +5,49 @@ import "lenis/dist/lenis.css";
 import { useEffect } from "react";
 
 /**
- * App-wide Lenis smooth scrolling. Mount once in the root layout.
- * Skips when the user prefers reduced motion.
+ * App-wide Lenis smooth scrolling on desktop.
+ * Skips mobile (native scroll) and prefers-reduced-motion.
  */
 export function SmoothScroll() {
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) return;
+    const mobile = window.matchMedia("(max-width: 767px)");
 
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-      touchMultiplier: 1.1,
-    });
-
+    let lenis: Lenis | null = null;
     let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
+
+    const teardown = () => {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+      lenis?.destroy();
+      lenis = null;
+    };
+
+    const setup = () => {
+      teardown();
+      if (reduce.matches || mobile.matches) return;
+
+      lenis = new Lenis({
+        duration: 1.15,
+        smoothWheel: true,
+        touchMultiplier: 1.1,
+      });
+
+      const raf = (time: number) => {
+        lenis?.raf(time);
+        rafId = requestAnimationFrame(raf);
+      };
       rafId = requestAnimationFrame(raf);
     };
-    rafId = requestAnimationFrame(raf);
 
-    const onReduceChange = () => {
-      if (reduce.matches) lenis.stop();
-      else lenis.start();
-    };
-    reduce.addEventListener("change", onReduceChange);
+    setup();
+    reduce.addEventListener("change", setup);
+    mobile.addEventListener("change", setup);
 
     return () => {
-      reduce.removeEventListener("change", onReduceChange);
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
+      reduce.removeEventListener("change", setup);
+      mobile.removeEventListener("change", setup);
+      teardown();
     };
   }, []);
 

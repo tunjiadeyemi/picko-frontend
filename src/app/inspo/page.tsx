@@ -437,12 +437,12 @@ function InspoPageInner() {
                 Mix URL and uploaded refs, then open the board editor.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               <Button
                 type="button"
                 onClick={() => void buildBoard(false)}
                 disabled={!canBuild || !!loading}
-                className="h-11 rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90"
+                className="h-11 w-full rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90 sm:w-auto"
               >
                 {loading === "classic" ? (
                   <>
@@ -458,7 +458,7 @@ function InspoPageInner() {
                 variant="outline"
                 onClick={() => void buildBoard(true)}
                 disabled={!canBuild || !!loading}
-                className="h-11 rounded-sm border-foreground/20 px-5 font-semibold tracking-wide uppercase"
+                className="h-11 w-full rounded-sm border-foreground/20 px-5 font-semibold tracking-wide uppercase sm:w-auto"
               >
                 {loading === "ai" ? (
                   <>

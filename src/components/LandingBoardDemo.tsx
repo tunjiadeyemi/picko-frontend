@@ -547,7 +547,7 @@ export function LandingBoardDemo() {
         {/* Interactive plane */}
         <div
           ref={boardRef}
-          className={`landing-board relative mx-auto mt-8 w-full overflow-hidden rounded-sm border border-white/10 bg-[#14161c] touch-none select-none ${
+          className={`landing-board relative mx-auto mt-8 w-full overflow-hidden rounded-sm border border-white/10 bg-[#14161c] select-none touch-pan-y sm:touch-none ${
             motion.playing ? "landing-board-playing" : ""
           }`}
           style={{
@@ -586,7 +586,7 @@ export function LandingBoardDemo() {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              className={`landing-piece absolute cursor-grab active:cursor-grabbing ${
+              className={`landing-piece absolute cursor-grab touch-none active:cursor-grabbing ${
                 isFocus ? "is-focus" : ""
               } ${dimmed ? "is-dim" : ""}`}
               style={{

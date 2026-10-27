@@ -88,7 +88,7 @@ export function PricingModal({
           </li>
         </ul>
 
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 min-[360px]:flex-row">
           {(Object.keys(PICKO_PRO_PLANS) as PickoProCadence[]).map((key) => {
             const plan = PICKO_PRO_PLANS[key];
             const active = cadence === key;

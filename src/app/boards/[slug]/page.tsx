@@ -50,7 +50,7 @@ function BoardEditorInner() {
       )}
 
       {board && !editable && (
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="mb-3 text-sm text-muted-foreground md:mb-4">
           View only — open an edit link or your saved boards library to change
           this.
         </p>
@@ -69,20 +69,20 @@ function BoardEditorInner() {
 
 export default function BoardPage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-12 md:px-6 md:py-16">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+    <main className="mx-auto max-w-7xl px-3 py-4 md:px-6 md:py-16">
+      <div className="mb-3 flex items-center justify-between gap-3 md:mb-8">
         <Link
           href="/inspo"
-          className="picko-underline inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          className="picko-underline inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          New board
+          <span className="md:inline">New board</span>
         </Link>
         <Link
           href="/boards"
           className="picko-underline text-sm text-muted-foreground hover:text-foreground"
         >
-          Your boards
+          Boards
         </Link>
       </div>
 
