@@ -46,7 +46,8 @@ export type GalleryItem = {
 export type GalleryFeed = {
   aesthetic: GalleryAesthetic | "mixed";
   personalized: boolean;
-  source: "url-catalog";
+  source: "unsplash" | "url-catalog";
+  query?: string | null;
   items: GalleryItem[];
 };
 

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, Loader2, Search } from "lucide-react";
 import { api, ApiError, getToken } from "@/lib/api";
 import type { GalleryAesthetic, GalleryFeed } from "@/lib/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ParallaxScroll } from "@/components/ParallaxScroll";
 
 const AESTHETICS: { value: GalleryAesthetic | "for-you"; label: string }[] = [
@@ -23,6 +24,8 @@ export default function ShowPage() {
   const [feed, setFeed] = useState<GalleryFeed | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<GalleryAesthetic | "for-you">("for-you");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [search, setSearch] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const [entering, setEntering] = useState(false);
   const galleryRef = useRef<HTMLElement>(null);
@@ -30,43 +33,47 @@ export default function ShowPage() {
   const loadPromise = useRef<Promise<GalleryFeed | null> | null>(null);
   const pendingScroll = useRef(false);
 
-  const load = useCallback(async (next: GalleryAesthetic | "for-you") => {
-    setError(null);
-    const q =
-      next === "for-you"
-        ? "/gallery/feed?limit=36"
-        : `/gallery/feed?limit=36&aesthetic=${encodeURIComponent(next)}`;
+  const load = useCallback(
+    async (next: GalleryAesthetic | "for-you", q: string) => {
+      setError(null);
+      const params = new URLSearchParams({ limit: "30" });
+      if (next !== "for-you") params.set("aesthetic", next);
+      if (q.trim()) params.set("q", q.trim());
 
-    const run = (async () => {
-      try {
-        const data = await api<GalleryFeed>(q);
-        setFeed(data);
-        feedRef.current = data;
-        return data;
-      } catch (err) {
-        setFeed(null);
-        feedRef.current = null;
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : err instanceof Error
+      const run = (async () => {
+        try {
+          const data = await api<GalleryFeed>(
+            `/gallery/feed?${params.toString()}`,
+          );
+          setFeed(data);
+          feedRef.current = data;
+          return data;
+        } catch (err) {
+          setFeed(null);
+          feedRef.current = null;
+          setError(
+            err instanceof ApiError
               ? err.message
-              : "Could not load the show",
-        );
-        return null;
-      }
-    })();
+              : err instanceof Error
+                ? err.message
+                : "Could not load the show",
+          );
+          return null;
+        }
+      })();
 
-    loadPromise.current = run;
-    return run;
-  }, []);
+      loadPromise.current = run;
+      return run;
+    },
+    [],
+  );
 
   useEffect(() => {
     setSignedIn(Boolean(getToken()));
     setFeed(null);
     feedRef.current = null;
-    void load(filter);
-  }, [filter, load]);
+    void load(filter, search);
+  }, [filter, search, load]);
 
   function scrollToGallery() {
     galleryRef.current?.scrollIntoView({
@@ -79,7 +86,6 @@ export default function ShowPage() {
   useEffect(() => {
     if (!pendingScroll.current || !feed?.items.length) return;
     pendingScroll.current = false;
-    // Wait a frame so ParallaxScroll is in the DOM
     const id = requestAnimationFrame(() => scrollToGallery());
     return () => cancelAnimationFrame(id);
   }, [feed]);
@@ -91,7 +97,7 @@ export default function ShowPage() {
 
     let data = feedRef.current;
     if (!data?.items.length) {
-      data = (await (loadPromise.current ?? load(filter))) ?? null;
+      data = (await (loadPromise.current ?? load(filter, search))) ?? null;
     }
 
     if (!data?.items.length) {
@@ -100,14 +106,25 @@ export default function ShowPage() {
       return;
     }
 
-    // Already mounted from a prior load
     if (galleryRef.current) {
       pendingScroll.current = false;
       scrollToGallery();
     }
   }
 
+  function onSearch(e: FormEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setSearch(searchDraft.trim());
+  }
+
   const ready = Boolean(feed && feed.items.length > 0);
+  const sourceLabel =
+    feed?.source === "unsplash"
+      ? "Live from Unsplash"
+      : feed
+        ? "Seed catalog (set UNSPLASH_ACCESS_KEY)"
+        : null;
 
   return (
     <main className="pb-0">
@@ -118,6 +135,10 @@ export default function ShowPage() {
         onClick={() => void enterShow()}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
+            const tag = (e.target as HTMLElement).tagName;
+            if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") {
+              return;
+            }
             e.preventDefault();
             void enterShow();
           }
@@ -144,9 +165,9 @@ export default function ShowPage() {
                   The show
                 </h1>
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground/80 md:text-lg">
-                  A living drop of references — Unsplash, stock, brand texture,
-                  public art. Scroll the parallax stage, click a frame, pin it
-                  straight onto a board.
+                  Fashion-first drops from Unsplash — editorial, street,
+                  evening, workwear. Scroll the parallax stage, click a frame,
+                  pin it straight onto a board.
                 </p>
                 <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
                   {signedIn ? (
@@ -166,7 +187,7 @@ export default function ShowPage() {
                     </>
                   ) : (
                     <>
-                      Anonymous feed is mixed.{" "}
+                      Default query is fashion editorial.{" "}
                       <Link
                         href="/login?next=/show"
                         onClick={(e) => e.stopPropagation()}
@@ -174,9 +195,15 @@ export default function ShowPage() {
                       >
                         Sign in
                       </Link>{" "}
-                      to personalize the sourcing.
+                      to personalize by aesthetic.
                     </>
                   )}
+                  {sourceLabel ? (
+                    <>
+                      {" "}
+                      <span className="text-foreground/70">· {sourceLabel}</span>
+                    </>
+                  ) : null}
                 </p>
               </div>
 
@@ -197,6 +224,30 @@ export default function ShowPage() {
               </div>
             </header>
 
+            <form
+              onSubmit={onSearch}
+              onClick={(e) => e.stopPropagation()}
+              className="picko-rise-delay-1 flex w-full max-w-xl gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchDraft}
+                  onChange={(e) => setSearchDraft(e.target.value)}
+                  placeholder="Search fashion — leather coat, red heels, linen…"
+                  className="h-11 rounded-sm border-foreground/15 bg-card/50 pl-10"
+                  aria-label="Search fashion images"
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="outline"
+                className="h-11 rounded-sm px-4"
+              >
+                Search
+              </Button>
+            </form>
+
             <div className="picko-rise-delay-1 grid gap-10 border-t border-foreground/10 pt-10 md:grid-cols-12 md:gap-8">
               <div className="md:col-span-4">
                 <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
@@ -209,11 +260,11 @@ export default function ShowPage() {
               </div>
               <div className="md:col-span-4">
                 <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  What you pin
+                  Sourcing
                 </p>
                 <p className="mt-3 text-sm leading-relaxed text-foreground/75">
-                  Every tile is a URL, not a upload to R2. Boards stay yours;
-                  the show stays a catalog.
+                  Live Unsplash search, fashion-biased. We append “fashion”
+                  when your query needs it. URLs stay on their CDN — not R2.
                 </p>
               </div>
               <div className="md:col-span-4">
@@ -221,9 +272,8 @@ export default function ShowPage() {
                   Cut the feed
                 </p>
                 <p className="mt-3 text-sm leading-relaxed text-foreground/75">
-                  Pick an aesthetic below, or leave{" "}
-                  <span className="text-foreground">For you</span> on for the
-                  personalized mix.
+                  Pick an aesthetic, search a vibe, or leave{" "}
+                  <span className="text-foreground">For you</span> on.
                 </p>
               </div>
             </div>
@@ -249,7 +299,25 @@ export default function ShowPage() {
                   </button>
                 );
               })}
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchDraft("");
+                    setSearch("");
+                  }}
+                  className="h-9 rounded-sm border border-foreground/15 px-3 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                >
+                  Clear “{search}”
+                </button>
+              ) : null}
             </div>
+
+            {feed?.query ? (
+              <p className="text-xs text-muted-foreground">
+                Query · <span className="text-foreground/80">{feed.query}</span>
+              </p>
+            ) : null}
 
             {error && (
               <Alert
