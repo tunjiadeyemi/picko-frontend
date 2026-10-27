@@ -1,6 +1,5 @@
 "use client";
 
-import Lenis from "lenis";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -40,8 +39,9 @@ function loopColumn(items: GalleryItem[], repeats: number): LoopedItem[] {
 }
 
 /**
- * Spacery-style sticky stage: clipped window, staggered columns, smooth Lenis,
+ * Spacery-style sticky stage: clipped window, staggered columns,
  * looped stacks so the frame stays full while you scroll the runway.
+ * (Smooth scroll comes from app-wide SmoothScroll / Lenis.)
  */
 export function ParallaxScroll({
   items,
@@ -59,7 +59,8 @@ export function ParallaxScroll({
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const colCount = width > 0 && width < 768 ? Math.min(2, columns) : columns;
+  // Desktop-only stage (mobile uses MobileShowRails via ShowGallery)
+  const colCount = columns;
 
   const { adjustedMinY, adjustedMaxY } = useMemo(() => {
     if (width >= 2560) {
@@ -99,23 +100,6 @@ export function ParallaxScroll({
       ),
     [columnsArr, adjustedMinY, adjustedMaxY],
   );
-
-  useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-    });
-    let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    };
-    rafId = requestAnimationFrame(raf);
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, []);
 
   return (
     <div ref={track} className="show-gallery-track">

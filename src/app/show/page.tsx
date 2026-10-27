@@ -8,7 +8,7 @@ import type { GalleryAesthetic, GalleryFeed } from "@/lib/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ParallaxScroll } from "@/components/ParallaxScroll";
+import { ShowGallery } from "@/components/ShowGallery";
 
 const AESTHETICS: { value: GalleryAesthetic | "for-you"; label: string }[] = [
   { value: "for-you", label: "For you" },
@@ -143,33 +143,37 @@ export default function ShowPage() {
             void enterShow();
           }
         }}
-        className="relative z-10 flex h-[80svh] max-h-[80svh] cursor-pointer flex-col overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)] focus-visible:ring-offset-2"
+        className="relative z-10 flex max-h-[65svh] cursor-pointer flex-col overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)] focus-visible:ring-offset-2 md:h-[80svh] md:max-h-[80svh]"
       >
-        <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-y-auto px-4 pt-10 md:px-6 md:pt-12">
+        <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-y-auto px-4 pt-20 pb-4 md:px-6 md:pt-16 md:pb-0">
+          {/* Desktop back link only — mobile uses Picko in the nav */}
           <Link
             href="/"
             onClick={(e) => e.stopPropagation()}
-            className="picko-underline mb-5 inline-flex w-fit shrink-0 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            className="picko-underline mb-6 hidden w-fit shrink-0 items-center gap-2 text-sm text-muted-foreground hover:text-foreground md:inline-flex"
           >
             <ArrowLeft className="size-4" />
             Home
           </Link>
 
-          <div className="picko-rise flex min-h-0 flex-1 flex-col justify-center gap-6 py-4 md:gap-8 md:py-6">
-            <header className="flex flex-wrap items-end justify-between gap-8">
+          <div className="picko-rise flex min-h-0 flex-1 flex-col justify-center gap-4 py-2 md:gap-8 md:py-6">
+            <header className="flex flex-wrap items-end justify-between gap-6 md:gap-8">
               <div className="max-w-2xl">
-                <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                <p className="hidden text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase md:block">
                   Spacery · discovery
                 </p>
-                <h1 className="font-display mt-2 text-4xl font-semibold tracking-tight md:text-6xl">
+                <h1 className="font-display text-4xl font-semibold tracking-tight md:mt-2 md:text-6xl">
                   The show
                 </h1>
-                <p className="mt-4 max-w-xl text-sm leading-relaxed text-foreground/80 md:text-base">
-                  Fashion-first drops from Unsplash — editorial, street,
-                  evening, workwear. Scroll the parallax stage, click a frame,
-                  pin it straight onto a board.
+                <p className="mt-2 max-w-xl text-sm text-foreground/75 md:mt-4 md:text-base md:leading-relaxed md:text-foreground/80">
+                  <span className="md:hidden">Swipe rows. Tap to pin.</span>
+                  <span className="hidden md:inline">
+                    Fashion-first drops from Unsplash — editorial, street,
+                    evening, workwear. Scroll the parallax stage, click a frame,
+                    pin it straight onto a board.
+                  </span>
                 </p>
-                <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                <p className="mt-4 hidden max-w-lg text-sm leading-relaxed text-muted-foreground md:block">
                   {signedIn ? (
                     <>
                       Your cut follows{" "}
@@ -208,7 +212,7 @@ export default function ShowPage() {
               </div>
 
               <div
-                className="flex flex-col items-stretch gap-3 sm:items-end"
+                className="hidden flex-col items-stretch gap-3 sm:items-end md:flex"
                 onClick={(e) => e.stopPropagation()}
               >
                 <Button
@@ -234,7 +238,7 @@ export default function ShowPage() {
                 <Input
                   value={searchDraft}
                   onChange={(e) => setSearchDraft(e.target.value)}
-                  placeholder="Search fashion — leather coat, red heels, linen…"
+                  placeholder="Search fashion…"
                   className="h-11 rounded-sm border-foreground/15 bg-card/50 pl-10"
                   aria-label="Search fashion images"
                 />
@@ -242,13 +246,13 @@ export default function ShowPage() {
               <Button
                 type="submit"
                 variant="outline"
-                className="h-11 rounded-sm px-4"
+                className="h-11 shrink-0 rounded-sm px-4"
               >
                 Search
               </Button>
             </form>
 
-            <div className="picko-rise-delay-1 grid gap-6 border-t border-foreground/10 pt-6 md:grid-cols-12 md:gap-8">
+            <div className="picko-rise-delay-1 hidden gap-6 border-t border-foreground/10 pt-6 md:grid md:grid-cols-12 md:gap-8">
               <div className="md:col-span-4">
                 <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                   How it moves
@@ -279,7 +283,7 @@ export default function ShowPage() {
             </div>
 
             <div
-              className="picko-rise-delay-2 flex flex-wrap gap-2"
+              className="picko-rise-delay-2 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {AESTHETICS.map((a) => {
@@ -289,7 +293,7 @@ export default function ShowPage() {
                     key={a.value}
                     type="button"
                     onClick={() => setFilter(a.value)}
-                    className={`h-9 rounded-sm border px-3 text-sm transition ${
+                    className={`h-9 shrink-0 rounded-sm border px-3 text-sm transition ${
                       active
                         ? "border-foreground bg-foreground text-background"
                         : "border-foreground/15 hover:border-foreground/40"
@@ -306,15 +310,15 @@ export default function ShowPage() {
                     setSearchDraft("");
                     setSearch("");
                   }}
-                  className="h-9 rounded-sm border border-foreground/15 px-3 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                  className="h-9 shrink-0 rounded-sm border border-foreground/15 px-3 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground"
                 >
-                  Clear “{search}”
+                  Clear
                 </button>
               ) : null}
             </div>
 
             {feed?.query ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="hidden text-xs text-muted-foreground md:block">
                 Query · <span className="text-foreground/80">{feed.query}</span>
               </p>
             ) : null}
@@ -329,7 +333,7 @@ export default function ShowPage() {
             )}
           </div>
 
-          <div className="picko-rise-delay-3 mt-auto flex shrink-0 flex-col items-center gap-2 pb-6 pt-4">
+          <div className="picko-rise-delay-3 mt-3 flex shrink-0 flex-col items-center gap-1.5 pb-2 pt-2 md:mt-auto md:gap-2 md:pb-6 md:pt-4">
             <button
               type="button"
               onClick={(e) => {
@@ -337,19 +341,19 @@ export default function ShowPage() {
                 void enterShow();
               }}
               disabled={entering || Boolean(error)}
-              className="group inline-flex flex-col items-center gap-2 text-foreground/70 transition hover:text-foreground disabled:opacity-60"
+              className="group inline-flex flex-col items-center gap-1.5 text-foreground/70 transition hover:text-foreground disabled:opacity-60 md:gap-2"
             >
-              <span className="text-[0.7rem] font-semibold tracking-[0.18em] uppercase">
+              <span className="text-[0.65rem] font-semibold tracking-[0.18em] uppercase md:text-[0.7rem]">
                 {entering
-                  ? "Loading the drop…"
+                  ? "Loading…"
                   : ready
-                    ? "Click anywhere to enter"
-                    : "Preparing the drop…"}
+                    ? "Enter"
+                    : "Loading…"}
               </span>
               {entering || !ready ? (
-                <Loader2 className="size-5 animate-spin text-[var(--signal)]" />
+                <Loader2 className="size-4 animate-spin text-[var(--signal)] md:size-5" />
               ) : (
-                <ArrowDown className="size-5 animate-bounce text-[var(--signal)]" />
+                <ArrowDown className="size-4 animate-bounce text-[var(--signal)] md:size-5" />
               )}
             </button>
           </div>
@@ -358,7 +362,13 @@ export default function ShowPage() {
 
       {ready && (
         <section ref={galleryRef} id="show-gallery" className="scroll-mt-14">
-          <ParallaxScroll items={feed!.items} />
+          <ShowGallery
+            items={feed!.items}
+            search={search || undefined}
+            aestheticLabel={
+              feed!.aesthetic === "mixed" ? undefined : feed!.aesthetic
+            }
+          />
         </section>
       )}
     </main>

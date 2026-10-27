@@ -68,17 +68,17 @@ export function Nav() {
         >
           Picko
         </Link>
-        <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 md:gap-x-6">
+        <nav className="flex flex-nowrap items-center justify-end gap-x-3 md:gap-x-6">
           <Link href="/show" className={linkClass}>
             Show
           </Link>
-          <Link href="/inspo" className={linkClass}>
+          <Link href="/inspo" className={`${linkClass} hidden sm:inline`}>
             New board
           </Link>
           <Link href="/boards" className={linkClass}>
             Boards
           </Link>
-          <Link href="/#pricing" className={linkClass}>
+          <Link href="/#pricing" className={`${linkClass} hidden md:inline`}>
             Pricing
           </Link>
           {!loaded ? null : profile ? (

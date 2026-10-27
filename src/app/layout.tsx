@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Unbounded } from "next/font/google";
 import { Nav } from "@/components/Nav";
+import { SmoothScroll } from "@/components/SmoothScroll";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={cn("h-full antialiased font-sans", sans.variable, display.variable)}
     >
       <body className="flex min-h-full flex-col">
+        <SmoothScroll />
         <Nav />
         {/* Offset for fixed nav (~3.5rem + border) */}
         <div className="flex-1 pt-14">{children}</div>

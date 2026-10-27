@@ -391,3 +391,39 @@
     transform: none;
   }
 }
+
+/* Mobile show: horizontal snap rails */
+.show-mobile-rails {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.show-mobile-rail-track {
+  display: flex;
+  gap: 0.65rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1rem;
+  padding-inline: 1rem;
+  padding-bottom: 0.25rem;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.show-mobile-rail-track::-webkit-scrollbar {
+  display: none;
+}
+
+.show-mobile-rail-item {
+  flex: 0 0 auto;
+  width: min(68vw, 260px);
+  aspect-ratio: 3 / 4;
+  scroll-snap-align: start;
+}
+
+.show-mobile-tile {
+  border-radius: 2px;
+}
