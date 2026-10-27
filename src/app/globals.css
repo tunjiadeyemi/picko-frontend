@@ -228,3 +228,166 @@
     }
   }
 }
+
+/* Spacery parallax gallery (ported) */
+.optimized-gallery-image {
+  image-rendering: -webkit-optimize-contrast;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* Spacery stage: tall runway + sticky clipped window + staggered columns */
+.show-gallery-track {
+  height: 340vh;
+  position: relative;
+  background: #000;
+}
+
+.show-gallery {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 0;
+  width: 100%;
+  height: calc(100dvh - 3.5rem);
+  background: #000;
+  display: flex;
+  flex-direction: row;
+  gap: 0.85vw;
+  box-sizing: border-box;
+  padding: 0 0.85vw;
+  overflow: hidden;
+}
+
+.show-gallery-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85vw;
+  min-width: 0;
+  flex: 1;
+  position: relative;
+  will-change: transform;
+}
+
+/* Uneven entry offsets — the Spacery “already in motion” crop */
+.show-gallery-column:nth-of-type(1) {
+  top: -42%;
+}
+.show-gallery-column:nth-of-type(2) {
+  top: -28%;
+}
+.show-gallery-column:nth-of-type(3) {
+  top: -58%;
+}
+.show-gallery-column:nth-of-type(4) {
+  top: -38%;
+}
+
+.show-gallery-image {
+  width: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 3 / 4;
+  height: auto;
+  min-height: 42vh;
+  position: relative;
+  display: block;
+}
+
+.show-gallery-image img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+.show-gallery-image:hover .optimized-gallery-image {
+  transform: scale(1.12);
+}
+
+@media screen and (min-width: 2560px) {
+  .show-gallery-track {
+    height: 380vh;
+  }
+
+  .show-gallery {
+    padding: 0 2rem;
+    gap: 1vw;
+    justify-content: space-evenly;
+  }
+
+  .show-gallery-column {
+    min-width: 720px;
+    max-width: 800px;
+    flex: 0 0 auto;
+  }
+
+  .show-gallery-column:nth-of-type(1) {
+    top: -30%;
+  }
+  .show-gallery-column:nth-of-type(2) {
+    top: -22%;
+  }
+  .show-gallery-column:nth-of-type(3) {
+    top: -48%;
+  }
+  .show-gallery-column:nth-of-type(4) {
+    top: -34%;
+  }
+
+  .show-gallery-image {
+    min-height: 320px;
+    max-height: 620px;
+  }
+}
+
+@media screen and (min-width: 1920px) and (max-width: 2559px) {
+  .show-gallery {
+    max-width: 1800px;
+    margin: 0 auto;
+  }
+
+  .show-gallery-column {
+    min-width: 250px;
+    max-width: 420px;
+  }
+
+  .show-gallery-column:nth-of-type(1) {
+    top: -36%;
+  }
+  .show-gallery-column:nth-of-type(2) {
+    top: -26%;
+  }
+  .show-gallery-column:nth-of-type(3) {
+    top: -52%;
+  }
+  .show-gallery-column:nth-of-type(4) {
+    top: -40%;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .show-gallery-track {
+    height: 300vh;
+  }
+
+  .show-gallery {
+    gap: 0.55vw;
+    padding: 0 0.55vw;
+  }
+
+  .show-gallery-column:nth-of-type(1) {
+    top: -55%;
+  }
+  .show-gallery-column:nth-of-type(2) {
+    top: -75%;
+  }
+
+  .show-gallery-image {
+    min-height: 36vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .show-gallery-image:hover .optimized-gallery-image {
+    transform: none;
+  }
+}
