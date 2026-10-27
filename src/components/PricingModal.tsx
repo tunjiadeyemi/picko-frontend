@@ -14,6 +14,23 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+const PLANS = {
+  monthly: {
+    label: "Monthly",
+    ngn: "₦5,000",
+    usd: "$3.70",
+    period: "/ month",
+    note: "Billed monthly",
+  },
+  yearly: {
+    label: "Yearly",
+    ngn: "₦50,000",
+    usd: "$37.00",
+    period: "/ year",
+    note: "2 months free vs monthly",
+  },
+} as const;
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -29,6 +46,7 @@ export function PricingModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedIn = typeof window !== "undefined" && !!getToken();
+  const selected = PLANS[cadence];
 
   async function upgrade() {
     if (!signedIn) return;
@@ -84,30 +102,32 @@ export function PricingModal({
         </ul>
 
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setCadence("monthly")}
-            className={`flex-1 rounded-sm border px-3 py-2 text-left text-sm transition ${
-              cadence === "monthly"
-                ? "border-foreground bg-foreground text-background"
-                : "border-foreground/15 hover:border-foreground/40"
-            }`}
-          >
-            <div className="font-medium">Monthly</div>
-            <div className="opacity-80">Billed each month</div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCadence("yearly")}
-            className={`flex-1 rounded-sm border px-3 py-2 text-left text-sm transition ${
-              cadence === "yearly"
-                ? "border-foreground bg-foreground text-background"
-                : "border-foreground/15 hover:border-foreground/40"
-            }`}
-          >
-            <div className="font-medium">Yearly</div>
-            <div className="opacity-80">Save vs monthly</div>
-          </button>
+          {(Object.keys(PLANS) as Array<keyof typeof PLANS>).map((key) => {
+            const plan = PLANS[key];
+            const active = cadence === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCadence(key)}
+                className={`flex-1 rounded-sm border px-3 py-2.5 text-left text-sm transition ${
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-foreground/15 hover:border-foreground/40"
+                }`}
+              >
+                <div className="font-medium">{plan.label}</div>
+                <div className="mt-1 text-base font-semibold tracking-tight">
+                  {plan.ngn}
+                  <span className="text-xs font-normal opacity-70">
+                    {plan.period}
+                  </span>
+                </div>
+                <div className="opacity-80">{plan.usd}{plan.period}</div>
+                <div className="mt-1 text-xs opacity-70">{plan.note}</div>
+              </button>
+            );
+          })}
         </div>
 
         {error && (
@@ -130,7 +150,7 @@ export function PricingModal({
                   Opening checkout…
                 </>
               ) : (
-                "Upgrade with Bachs"
+                `Upgrade · ${selected.ngn}${selected.period}`
               )}
             </Button>
           ) : (
