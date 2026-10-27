@@ -1,5 +1,29 @@
-import type { MoodboardLayoutItem, MoodboardResult } from "@/lib/types";
+import type {
+  MoodboardLayoutItem,
+  MoodboardResult,
+  ServiceCategory,
+  ServiceSlot,
+} from "@/lib/types";
 import { MOODBOARD_FONTS } from "@/lib/moodboard-icons";
+
+export const SERVICE_CATEGORIES: {
+  id: ServiceCategory;
+  label: string;
+}[] = [
+  { id: "photographer", label: "Photo" },
+  { id: "florist", label: "Florist" },
+  { id: "venue", label: "Venue" },
+  { id: "caterer", label: "Catering" },
+  { id: "dj", label: "Music" },
+  { id: "makeup", label: "Beauty" },
+  { id: "planner", label: "Planner" },
+  { id: "dress", label: "Attire" },
+  { id: "other", label: "Other" },
+];
+
+export function serviceCategoryLabel(id?: ServiceCategory | null) {
+  return SERVICE_CATEGORIES.find((c) => c.id === id)?.label || "Service";
+}
 
 export type AestheticPreset = {
   id: string;
@@ -97,6 +121,25 @@ export const OUTFIT_ZONES: {
   { id: "bag", label: "Bag", x: 28, y: 66, w: 44, h: 28, bg: "transparent" },
 ];
 
+/** Guide frames + empty service cards for wedding vendor boards. */
+export const WEDDING_SERVICE_SLOTS: {
+  id: ServiceSlot;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}[] = [
+  { id: "photographer", label: "Photo", x: 3, y: 14, w: 22, h: 36 },
+  { id: "florist", label: "Florist", x: 27, y: 14, w: 22, h: 36 },
+  { id: "venue", label: "Venue", x: 51, y: 14, w: 22, h: 36 },
+  { id: "caterer", label: "Catering", x: 75, y: 14, w: 22, h: 36 },
+  { id: "dj", label: "Music", x: 3, y: 54, w: 22, h: 36 },
+  { id: "makeup", label: "Beauty", x: 27, y: 54, w: 22, h: 36 },
+  { id: "planner", label: "Planner", x: 51, y: 54, w: 22, h: 36 },
+  { id: "dress", label: "Attire", x: 75, y: 54, w: 22, h: 36 },
+];
+
 export function applyAestheticPreset(
   board: MoodboardResult,
   items: MoodboardLayoutItem[],
@@ -116,4 +159,72 @@ export function applyAestheticPreset(
     },
     items: nextItems,
   };
+}
+
+/** Append wedding service slot guides + empty pins (skips slots already present). */
+export function buildWeddingTemplateAdditions(
+  existing: MoodboardLayoutItem[],
+  startZ: number,
+): MoodboardLayoutItem[] {
+  const usedSlots = new Set(
+    existing
+      .map((i) => i.serviceSlot)
+      .filter((s): s is ServiceSlot => Boolean(s)),
+  );
+  const additions: MoodboardLayoutItem[] = [];
+  let z = startZ;
+
+  if (!existing.some((i) => i.type === "text" && i.label === "Wedding")) {
+    additions.push({
+      id: crypto.randomUUID(),
+      type: "text",
+      x: 3,
+      y: 3,
+      w: 50,
+      h: 8,
+      z: ++z,
+      text: "Wedding services",
+      label: "Wedding",
+      color: "#0C0E12",
+      fontFamily: MOODBOARD_FONTS[2]?.family || MOODBOARD_FONTS[0].family,
+      isStickyNote: false,
+    });
+  }
+
+  for (const slot of WEDDING_SERVICE_SLOTS) {
+    if (usedSlots.has(slot.id)) continue;
+    additions.push({
+      id: crypto.randomUUID(),
+      type: "frame",
+      x: slot.x,
+      y: slot.y,
+      w: slot.w,
+      h: slot.h,
+      z: 1,
+      bg: "transparent",
+      color: "transparent",
+      label: slot.label,
+      serviceSlot: slot.id,
+    });
+    additions.push({
+      id: crypto.randomUUID(),
+      type: "service",
+      x: slot.x + 1.2,
+      y: slot.y + 4,
+      w: slot.w - 2.4,
+      h: slot.h - 6,
+      z: ++z,
+      label: slot.label,
+      serviceCategory: slot.id,
+      serviceSlot: slot.id,
+      serviceHandle: "",
+      serviceUrl: "",
+      serviceNotes: "",
+      bg: "#F7F6F2",
+      color: "#0C0E12",
+      rotate: slot.id.charCodeAt(0) % 2 === 0 ? -1.2 : 1.1,
+    });
+  }
+
+  return additions;
 }

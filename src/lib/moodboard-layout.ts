@@ -150,17 +150,20 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     });
   });
 
-  const chipW = 8;
-  const chipH = 6;
-  swatches.slice(0, 5).forEach((s, i) => {
+  // Palette: single far-right column so notes/title never sit on top of bricks
+  const chipW = 10;
+  const chipH = 7;
+  const swatchX = 87;
+  const palette = swatches.slice(0, 5);
+  palette.forEach((s, i) => {
     items.push({
       id: id(),
       type: "swatch",
-      x: 72 + (i % 2) * 10,
-      y: 8 + Math.floor(i / 2) * 8,
+      x: swatchX,
+      y: 5 + i * (chipH + 1.5),
       w: chipW,
       h: chipH,
-      z: z++,
+      z: 16 + i,
       color: s.color,
       label: i === 0 ? "Hero" : undefined,
       rotate: density === "scrapbook" ? (i % 2 === 0 ? -3 : 2.5) : undefined,
@@ -168,14 +171,15 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
   });
 
   const titleText = shortLabel(board.title, 48) || "Moodboard";
+  // Title sits over/near the collage — clear of the palette strip
   items.push({
     id: id(),
     type: "text",
-    x: density === "sparse" ? 68 : 62,
-    y: density === "sparse" ? 8 : 48,
-    w: 30,
+    x: density === "sparse" ? 58 : 4,
+    y: density === "sparse" ? 6 : 2,
+    w: density === "sparse" ? 26 : 34,
     h: 10,
-    z: 20,
+    z: 14,
     label: board.aesthetic !== "auto" ? board.aesthetic : "Look",
     text: titleText,
     bg: "rgba(243,244,247,0.88)",
@@ -188,16 +192,17 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
     .filter((t) => t.kind !== "describe")
     .slice(0, density === "scrapbook" ? 3 : 2);
 
+  // Notes live in the lower band / left — never the palette column (x ≥ 87)
   const noteSlots: Slot[] =
     density === "sparse"
       ? [
-          { x: 68, y: 28, w: 26, h: 14 },
-          { x: 68, y: 46, w: 26, h: 12 },
+          { x: 58, y: 48, w: 26, h: 14 },
+          { x: 58, y: 66, w: 26, h: 14 },
         ]
       : [
-          { x: 68, y: 62, w: 26, h: 12, rotate: 2.5 },
-          { x: 6, y: 72, w: 24, h: 12, rotate: -2 },
-          { x: 36, y: 74, w: 26, h: 12, rotate: 1.2 },
+          { x: 4, y: 68, w: 28, h: 14, rotate: -1.5 },
+          { x: 36, y: 72, w: 28, h: 14, rotate: 1.8 },
+          { x: 58, y: 52, w: 26, h: 14, rotate: 2.2 },
         ];
 
   const noteColors = [
@@ -215,7 +220,7 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
       y: slot.y,
       w: slot.w,
       h: slot.h,
-      z: 18 + i,
+      z: 12 + i,
       label: t.label,
       text: shortLabel(t.body, 90) || t.body,
       bg: noteColors[i % noteColors.length],
@@ -231,8 +236,8 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
       items.push({
         id: id(),
         type: "icon",
-        x: 88 - i * 7,
-        y: 4 + i * 6,
+        x: 4 + i * 7,
+        y: 88 - i * 2,
         w: 6,
         h: 6,
         z: 22 + i,
@@ -248,6 +253,6 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
 /** Full-bleed wash frames from older seeds — treat as locked décor. */
 export function isDecorativeItem(item: MoodboardLayoutItem): boolean {
   if (item.locked) return true;
-  if (item.type !== "frame" || item.zone) return false;
+  if (item.type !== "frame" || item.zone || item.serviceSlot) return false;
   return item.w >= 90 && item.h >= 90;
 }

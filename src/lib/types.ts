@@ -82,7 +82,25 @@ export type ResolveResult = {
   title: string | null;
   pageUrl: string;
   warnings: string[];
+  /** Instagram / X handle without @ when known */
+  handle?: string | null;
+  /** Display name from oEmbed / page meta */
+  authorName?: string | null;
 };
+
+/** Vendor / wedding vendor category on a Service pin. */
+export type ServiceCategory =
+  | "photographer"
+  | "florist"
+  | "venue"
+  | "caterer"
+  | "dj"
+  | "makeup"
+  | "planner"
+  | "dress"
+  | "other";
+
+export type ServiceSlot = ServiceCategory;
 
 export type MoodboardTile =
   | { kind: "garment"; label: string; imageUrl: string }
@@ -131,7 +149,8 @@ export type MoodboardLayoutItem = {
     | "line"
     | "arrow"
     | "icon"
-    | "checklist";
+    | "checklist"
+    | "service";
   x: number;
   y: number;
   w: number;
@@ -168,6 +187,16 @@ export type MoodboardLayoutItem = {
   zone?: OutfitSlot;
   /** Piece assigned to an outfit slot */
   slot?: OutfitSlot;
+  /** Wedding / service zone guide frame */
+  serviceSlot?: ServiceSlot;
+  /** Service pin category */
+  serviceCategory?: ServiceCategory;
+  /** @handle without leading @ */
+  serviceHandle?: string;
+  /** Deep link (Instagram profile/post, website) */
+  serviceUrl?: string;
+  /** Short booking / contact notes on a service pin */
+  serviceNotes?: string;
   /** Styling note linked to another item */
   linkedToId?: string;
   isStickyNote?: boolean;

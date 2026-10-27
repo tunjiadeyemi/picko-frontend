@@ -19,8 +19,10 @@ import {
   CopyPlus,
   Crop,
   Download,
+  ExternalLink,
   FlipHorizontal2,
   GripVertical,
+  HeartHandshake,
   ImageDown,
   ImagePlus,
   Layers2,
@@ -62,7 +64,10 @@ import { isDecorativeItem, layoutFromTiles } from "@/lib/moodboard-layout";
 import {
   AESTHETIC_PRESETS,
   OUTFIT_ZONES,
+  SERVICE_CATEGORIES,
   applyAestheticPreset,
+  buildWeddingTemplateAdditions,
+  serviceCategoryLabel,
 } from "@/lib/moodboard-presets";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import type {
@@ -71,6 +76,7 @@ import type {
   MoodboardResult,
   ResolveResult,
   SavedMoodboard,
+  ServiceCategory,
   ShopMatch,
 } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -336,10 +342,22 @@ function canRecolor(item: MoodboardLayoutItem | undefined) {
     item.type === "swatch" ||
     item.type === "text" ||
     item.type === "checklist" ||
+    item.type === "service" ||
     item.type === "line" ||
     item.type === "arrow" ||
     item.type === "icon"
   );
+}
+
+function normalizeServiceInput(raw: string): string {
+  const t = raw.trim();
+  if (!t) return "";
+  if (/^https?:\/\//i.test(t)) return t;
+  const handle = t.replace(/^@/, "").replace(/^instagram\.com\//i, "");
+  if (/^[A-Za-z0-9._]{1,30}$/.test(handle)) {
+    return `https://www.instagram.com/${handle}/`;
+  }
+  return t;
 }
 
 function newChecklistLine(text = ""): MoodboardChecklistLine {
@@ -423,6 +441,11 @@ export function EditableMoodboard({
   const [urlPinOpen, setUrlPinOpen] = useState(false);
   const [pinUrlDraft, setPinUrlDraft] = useState("");
   const [pinningUrl, setPinningUrl] = useState(false);
+  const [servicePinOpen, setServicePinOpen] = useState(false);
+  const [serviceUrlDraft, setServiceUrlDraft] = useState("");
+  const [serviceCategoryDraft, setServiceCategoryDraft] =
+    useState<ServiceCategory>("photographer");
+  const [pinningService, setPinningService] = useState(false);
   const [utilsVisible, setUtilsVisible] = useState(false);
   const [boardZoom, setBoardZoom] = useState(1);
   const [boardFullscreen, setBoardFullscreen] = useState(false);
@@ -514,15 +537,22 @@ export function EditableMoodboard({
     };
   }, []);
 
-  /** ⌘/Ctrl + wheel zooms; otherwise wheel scrolls the board when sticky. */
+  /** ⌘/Ctrl + wheel zooms; otherwise wheel scrolls the board when sticky.
+   *  Stops Lenis from also scrolling the page (which made upward board scroll feel stuck). */
   useEffect(() => {
     const stage = stageRef.current;
     const scroller = boardScrollRef.current;
     if (!stage || !scroller) return;
 
+    const stopLenis = (e: WheelEvent) => {
+      (e as WheelEvent & { lenisStopPropagation?: boolean }).lenisStopPropagation =
+        true;
+    };
+
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
+        stopLenis(e);
         const dir = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
         setBoardZoom((z) => clampZoom(z + dir));
         return;
@@ -530,6 +560,7 @@ export function EditableMoodboard({
 
       if (!boardFullscreen) {
         const top = stage.getBoundingClientRect().top;
+        // Not stuck yet — leave the event to page / Lenis
         if (top > NAV_OFFSET + 2) return;
       }
 
@@ -537,15 +568,20 @@ export function EditableMoodboard({
       const maxScroll = scrollHeight - clientHeight;
       if (maxScroll <= 1) return;
 
-      const atTop = scrollTop <= 0;
-      const atBottom = scrollTop >= maxScroll - 1;
+      const atTop = scrollTop <= 0.5;
+      const atBottom = scrollTop >= maxScroll - 0.5;
       const down = e.deltaY > 0;
       const up = e.deltaY < 0;
 
+      // Board can move in this direction — own the gesture, don't let Lenis pan the page
       if ((down && !atBottom) || (up && !atTop)) {
         e.preventDefault();
+        stopLenis(e);
         scroller.scrollTop = clamp(scrollTop + e.deltaY, 0, maxScroll);
+        return;
       }
+
+      // At board edge: release to page so sticky stage can unstick on scroll-up
     };
 
     stage.addEventListener("wheel", onWheel, { passive: false });
@@ -866,7 +902,8 @@ export function EditableMoodboard({
         items.map((i) => {
           if (i.id !== selectedId) return i;
           if (i.type === "frame") return { ...i, bg: hex, color: hex };
-          if (i.type === "checklist") return { ...i, bg: hex };
+          if (i.type === "checklist" || i.type === "service")
+            return { ...i, bg: hex };
           if (i.type === "text") return { ...i, color: hex };
           if (i.type === "swatch") {
             const keepName =
@@ -1158,6 +1195,7 @@ export function EditableMoodboard({
       it.type === "image" ||
       it.type === "icon" ||
       it.type === "checklist" ||
+      it.type === "service" ||
       it.type === "text" ||
       it.type === "frame" ||
       it.type === "swatch"
@@ -1337,6 +1375,143 @@ export function EditableMoodboard({
     persist([...items, ...additions]);
   }
 
+  function addWeddingTemplate() {
+    const additions = buildWeddingTemplateAdditions(items, maxZ(items));
+    if (!additions.length) return;
+    persist([...items, ...additions]);
+    const firstService = additions.find((i) => i.type === "service");
+    if (firstService) setSelectedIds([firstService.id]);
+  }
+
+  function addEmptyService(category: ServiceCategory = serviceCategoryDraft) {
+    setPendingEmoji(null);
+    setCropOpen(false);
+    setEmojisOpen(false);
+    setUrlPinOpen(false);
+    setServicePinOpen(true);
+    const z = maxZ(items) + 1;
+    const id = crypto.randomUUID();
+    persist([
+      ...items,
+      {
+        id,
+        type: "service",
+        x: 36,
+        y: 28,
+        w: 28,
+        h: 32,
+        z,
+        label: serviceCategoryLabel(category),
+        serviceCategory: category,
+        serviceHandle: "",
+        serviceUrl: "",
+        serviceNotes: "",
+        bg: "#F7F6F2",
+        color: "#0C0E12",
+      },
+    ]);
+    setSelectedIds([id]);
+  }
+
+  function updateService(
+    id: string,
+    patch: Partial<
+      Pick<
+        MoodboardLayoutItem,
+        | "label"
+        | "serviceCategory"
+        | "serviceHandle"
+        | "serviceUrl"
+        | "serviceNotes"
+        | "imageUrl"
+        | "bg"
+      >
+    >,
+  ) {
+    persist(
+      items.map((i) => {
+        if (i.id !== id || i.type !== "service") return i;
+        const next = { ...i, ...patch };
+        if (patch.serviceCategory && !patch.label) {
+          const prevLabel = serviceCategoryLabel(i.serviceCategory);
+          if (!i.label || i.label === prevLabel) {
+            next.label = serviceCategoryLabel(patch.serviceCategory);
+          }
+        }
+        return next;
+      }),
+    );
+  }
+
+  async function pinServiceFromUrl(raw: string) {
+    const normalized = normalizeServiceInput(raw);
+    if (!normalized || pinningService) return;
+    setPinningService(true);
+    setError(null);
+    try {
+      const resolved = await api<ResolveResult>("/inspo/resolve", {
+        method: "POST",
+        body: { url: normalized },
+        auth: false,
+      });
+      const handle =
+        (resolved.handle || "").replace(/^@/, "") ||
+        (() => {
+          try {
+            const u = new URL(resolved.pageUrl || normalized);
+            if (u.hostname.includes("instagram")) {
+              const part = u.pathname.split("/").filter(Boolean)[0];
+              if (part && !["p", "reel", "reels", "tv"].includes(part)) {
+                return part;
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+          return "";
+        })();
+      const imageUrl =
+        resolved.imageUrl ||
+        resolved.images?.find((u) => Boolean(u)) ||
+        "";
+      const z = maxZ(items) + 1;
+      const id = crypto.randomUUID();
+      const label =
+        resolved.authorName?.replace(/^@/, "") ||
+        resolved.title?.slice(0, 40) ||
+        serviceCategoryLabel(serviceCategoryDraft);
+      persist([
+        ...items,
+        {
+          id,
+          type: "service",
+          x: 34,
+          y: 24,
+          w: 30,
+          h: 36,
+          z,
+          label,
+          imageUrl: imageUrl || undefined,
+          serviceCategory: serviceCategoryDraft,
+          serviceHandle: handle,
+          serviceUrl: resolved.pageUrl || normalized,
+          serviceNotes: "",
+          bg: "#F7F6F2",
+          color: "#0C0E12",
+        },
+      ]);
+      setSelectedIds([id]);
+      setServiceUrlDraft("");
+      setServicePinOpen(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Couldn’t pin that service",
+      );
+    } finally {
+      setPinningService(false);
+    }
+  }
+
   function runPreset(presetId: string) {
     const { board: nextBoard, items: nextItems } = applyAestheticPreset(
       board,
@@ -1355,6 +1530,7 @@ export function EditableMoodboard({
       setEmojisOpen(false);
       setPendingEmoji(null);
       setUrlPinOpen(false);
+      setServicePinOpen(false);
     }
   }
 
@@ -1399,7 +1575,33 @@ export function EditableMoodboard({
         resolved.images?.find((u) => Boolean(u)) ||
         "";
       if (!imageUrl) throw new Error("No image found at that link");
-      pinImage(imageUrl, resolved.title || "From URL");
+      const handle = (resolved.handle || "").replace(/^@/, "");
+      const label =
+        (handle ? `@${handle}` : null) ||
+        resolved.authorName ||
+        resolved.title ||
+        "From URL";
+      const z = maxZ(items) + 1;
+      const id = crypto.randomUUID();
+      const isIg = resolved.source === "instagram";
+      persist([
+        ...items,
+        {
+          id,
+          type: "image",
+          x: 28,
+          y: 22,
+          w: isIg ? 26 : 28,
+          h: isIg ? 36 : 34,
+          z,
+          imageUrl,
+          label: label.slice(0, 48),
+          cardStyle: isIg ? "polaroid" : "plain",
+          bg: isIg ? "#F7F6F2" : undefined,
+          rotate: isIg ? -1.6 : undefined,
+        },
+      ]);
+      setSelectedIds([id]);
       setPinUrlDraft("");
       setUrlPinOpen(false);
     } catch (err) {
@@ -1701,6 +1903,7 @@ export function EditableMoodboard({
     // (that made sticky notes feel like they “snap” or stretch instead of moving).
     const usesDragBar =
       item.type === "checklist" ||
+      item.type === "service" ||
       (item.type === "text" && isNoteCard(item));
     // On mobile, prefer move unless the pointer is clearly on a corner (zones handle that).
     const edge =
@@ -1763,6 +1966,7 @@ export function EditableMoodboard({
       const el = e.currentTarget as HTMLElement;
       const usesDragBar =
         item.type === "checklist" ||
+        item.type === "service" ||
         (item.type === "text" && isNoteCard(item));
       if (usesDragBar || isMobileRef.current) {
         setHoverEdge(null);
@@ -2236,6 +2440,7 @@ export function EditableMoodboard({
                     setEmojisOpen((v) => !v);
                     if (emojisOpen) setPendingEmoji(null);
                     setUrlPinOpen(false);
+                    setServicePinOpen(false);
                   }}
                 >
                   <span className="text-base leading-none">✨</span>
@@ -2247,6 +2452,7 @@ export function EditableMoodboard({
                   className="h-9 rounded-sm"
                   onClick={() => {
                     setUrlPinOpen(false);
+                    setServicePinOpen(false);
                     pictureInputRef.current?.click();
                   }}
                 >
@@ -2259,6 +2465,7 @@ export function EditableMoodboard({
                   className={`h-9 rounded-sm ${urlPinOpen ? "border-[var(--signal)]" : ""}`}
                   onClick={() => {
                     setUrlPinOpen((v) => !v);
+                    setServicePinOpen(false);
                     setEmojisOpen(false);
                     setPendingEmoji(null);
                   }}
@@ -2266,6 +2473,21 @@ export function EditableMoodboard({
                 >
                   <Link2 />
                   URL
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${servicePinOpen ? "border-[var(--signal)]" : ""}`}
+                  onClick={() => {
+                    setServicePinOpen((v) => !v);
+                    setUrlPinOpen(false);
+                    setEmojisOpen(false);
+                    setPendingEmoji(null);
+                  }}
+                  title="Pin a wedding / vendor Instagram as a Service card"
+                >
+                  <HeartHandshake />
+                  Service
                 </Button>
                 <Button
                   type="button"
@@ -2342,6 +2564,15 @@ export function EditableMoodboard({
                   title="Add outfit zone frames"
                 >
                   Zones
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addWeddingTemplate}
+                  title="Add wedding vendor slots + empty service pins"
+                >
+                  Wedding
                 </Button>
               </>
             )}
@@ -2490,7 +2721,8 @@ export function EditableMoodboard({
                       <Pipette className="size-3.5" />
                       {selected?.type === "swatch"
                         ? "Brick"
-                        : selected?.type === "checklist"
+                        : selected?.type === "checklist" ||
+                            selected?.type === "service"
                           ? "Background"
                           : canRecolor(selected)
                             ? "Recolor"
@@ -2539,7 +2771,8 @@ export function EditableMoodboard({
                       title={
                         selected?.type === "swatch"
                           ? `Set brick to ${c}`
-                          : selected?.type === "checklist"
+                          : selected?.type === "checklist" ||
+                              selected?.type === "service"
                             ? `Background ${c}`
                             : canRecolor(selected)
                               ? `Apply ${c} to selected`
@@ -2835,6 +3068,61 @@ export function EditableMoodboard({
               </>
             )}
 
+            {toolGroup === "add" && servicePinOpen && (
+              <>
+                <span className="basis-full h-0 w-full" />
+                <form
+                  className="flex w-full max-w-xl flex-wrap items-center gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (serviceUrlDraft.trim()) {
+                      void pinServiceFromUrl(serviceUrlDraft);
+                    } else {
+                      addEmptyService(serviceCategoryDraft);
+                    }
+                  }}
+                >
+                  <select
+                    value={serviceCategoryDraft}
+                    onChange={(e) =>
+                      setServiceCategoryDraft(
+                        e.target.value as ServiceCategory,
+                      )
+                    }
+                    className="h-9 rounded-sm border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_92%,white)] px-2 text-sm"
+                    aria-label="Service category"
+                  >
+                    {SERVICE_CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    value={serviceUrlDraft}
+                    onChange={(e) => setServiceUrlDraft(e.target.value)}
+                    placeholder="@handle or Instagram URL"
+                    className="h-9 min-w-0 flex-1 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_92%,white)]"
+                    disabled={pinningService}
+                    autoFocus
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    className="h-9 shrink-0 rounded-sm"
+                    disabled={pinningService}
+                  >
+                    {pinningService ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <HeartHandshake />
+                    )}
+                    {serviceUrlDraft.trim() ? "Pin" : "Blank"}
+                  </Button>
+                </form>
+              </>
+            )}
+
             {toolGroup === "add" && pendingEmoji && (
               <p className="basis-full text-[0.75rem] text-[var(--signal)]">
                 Click anywhere on the board to place {pendingEmoji}
@@ -2848,7 +3136,7 @@ export function EditableMoodboard({
         <div className="relative min-h-0 flex-1">
           <div
             ref={boardScrollRef}
-            className={`h-full overflow-auto overscroll-contain ${
+            className={`h-full overflow-auto overscroll-x-contain ${
               isMobile && editable && utilsVisible ? "pb-32" : isMobile ? "pb-16" : ""
             }`}
           >
@@ -2943,12 +3231,13 @@ export function EditableMoodboard({
                             : "default",
                       background:
                         item.type === "frame"
-                          ? item.zone
+                          ? item.zone || item.serviceSlot
                             ? "transparent"
                             : item.bg || item.color || "#F3F4F7"
                           : item.type === "swatch"
                             ? item.color
                             : item.type === "checklist" ||
+                                item.type === "service" ||
                                 (item.type === "text" && isNoteCard(item))
                               ? item.bg || "#F3F4F7"
                               : item.type === "text"
@@ -2965,7 +3254,8 @@ export function EditableMoodboard({
                                       ? "#e9ebf0"
                                       : undefined,
                       border:
-                        item.type === "frame" && item.zone
+                        item.type === "frame" &&
+                        (item.zone || item.serviceSlot)
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
                           : undefined,
                     }}
@@ -3071,6 +3361,7 @@ export function EditableMoodboard({
                               edge === "nw" ||
                               edge === "ne") &&
                             (item.type === "checklist" ||
+                              item.type === "service" ||
                               (item.type === "text" && isNoteCard(item)))
                           ),
                       ).map(({ edge, className }) => (
@@ -3117,7 +3408,9 @@ export function EditableMoodboard({
                           </button>
                         </div>
                       )}
-                    {item.type === "frame" && item.zone && item.label && (
+                    {item.type === "frame" &&
+                      (item.zone || item.serviceSlot) &&
+                      item.label && (
                       <p className="pointer-events-none absolute left-2 top-2 rounded-[2px] bg-[color-mix(in_srgb,var(--mist)_88%,transparent)] px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-[0.14em] text-foreground/55 uppercase">
                         {item.label}
                       </p>
@@ -3481,6 +3774,168 @@ export function EditableMoodboard({
                             >
                               + Line
                             </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {item.type === "service" && (
+                      <div
+                        className="flex h-full min-h-0 flex-col"
+                        style={{ color: item.color || "#0C0E12" }}
+                      >
+                        {editable ? (
+                          <CardDragBar
+                            label={
+                              serviceCategoryLabel(item.serviceCategory) ||
+                              "Service"
+                            }
+                            onMoveStart={(e) => {
+                              const root = (
+                                e.currentTarget as HTMLElement
+                              ).closest(
+                                "[data-item-id]",
+                              ) as HTMLElement | null;
+                              if (!root) return;
+                              beginItemInteraction(e, item, null, root);
+                            }}
+                          />
+                        ) : (
+                          <p className="shrink-0 px-2 pt-2 text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase md:px-3 md:pt-3">
+                            {serviceCategoryLabel(item.serviceCategory) ||
+                              item.label ||
+                              "Service"}
+                          </p>
+                        )}
+                        <div
+                          className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto px-2 pb-2 md:px-3 md:pb-3"
+                          onPointerDown={
+                            editable
+                              ? (ev) =>
+                                  stopEditZonePointer(ev, () =>
+                                    setSelectedIds([item.id]),
+                                  )
+                              : undefined
+                          }
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="relative size-12 shrink-0 overflow-hidden border border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_70%,white)]">
+                              {item.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={mediaDisplayUrl(item.imageUrl)}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                  draggable={false}
+                                />
+                              ) : (
+                                <span className="flex h-full w-full items-center justify-center text-sm font-semibold tracking-wide text-foreground/40">
+                                  {(
+                                    item.serviceHandle ||
+                                    item.label ||
+                                    "?"
+                                  )
+                                    .replace(/^@/, "")
+                                    .slice(0, 2)
+                                    .toUpperCase()}
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              {editable ? (
+                                <>
+                                  <select
+                                    value={item.serviceCategory || "other"}
+                                    onChange={(e) =>
+                                      updateService(item.id, {
+                                        serviceCategory: e.target
+                                          .value as ServiceCategory,
+                                      })
+                                    }
+                                    className="h-6 w-full max-w-full rounded-sm border border-foreground/10 bg-transparent px-1 text-[0.65rem] font-semibold tracking-[0.08em] uppercase"
+                                  >
+                                    {SERVICE_CATEGORIES.map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    className="w-full bg-transparent text-sm font-medium outline-none placeholder:text-foreground/35"
+                                    value={item.label || ""}
+                                    placeholder="Name"
+                                    onChange={(e) =>
+                                      updateService(item.id, {
+                                        label: e.target.value,
+                                      })
+                                    }
+                                  />
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-xs text-muted-foreground">
+                                      @
+                                    </span>
+                                    <input
+                                      className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-foreground/35"
+                                      value={item.serviceHandle || ""}
+                                      placeholder="handle"
+                                      onChange={(e) =>
+                                        updateService(item.id, {
+                                          serviceHandle: e.target.value
+                                            .replace(/^@/, "")
+                                            .trim(),
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="truncate text-sm font-medium">
+                                    {item.label ||
+                                      serviceCategoryLabel(
+                                        item.serviceCategory,
+                                      )}
+                                  </p>
+                                  {item.serviceHandle && (
+                                    <p className="truncate text-xs text-muted-foreground">
+                                      @{item.serviceHandle}
+                                    </p>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          {editable ? (
+                            <textarea
+                              className="min-h-[2.5rem] flex-1 resize-none bg-transparent text-xs leading-snug outline-none placeholder:text-foreground/35"
+                              value={item.serviceNotes || ""}
+                              placeholder="Notes — quote, date, deposit…"
+                              onChange={(e) =>
+                                updateService(item.id, {
+                                  serviceNotes: e.target.value,
+                                })
+                              }
+                            />
+                          ) : (
+                            item.serviceNotes && (
+                              <p className="text-xs leading-snug text-foreground/80">
+                                {item.serviceNotes}
+                              </p>
+                            )
+                          )}
+                          {(item.serviceUrl || item.serviceHandle) && (
+                            <a
+                              href={
+                                item.serviceUrl ||
+                                `https://www.instagram.com/${item.serviceHandle}/`
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-auto inline-flex items-center gap-1 self-start text-[0.65rem] font-semibold tracking-[0.1em] text-[var(--signal)] uppercase hover:underline"
+                              onPointerDown={(ev) => ev.stopPropagation()}
+                            >
+                              <ExternalLink className="size-3" />
+                              Open
+                            </a>
                           )}
                         </div>
                       </div>
