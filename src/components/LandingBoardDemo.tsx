@@ -10,7 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Loader2, Link2, Play, RotateCcw } from "lucide-react";
-import Image from "next/image";
+import NextImage from "next/image";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
 import { LANDING_BOARD } from "@/lib/landing-images";
 import type { ResolveResult } from "@/lib/types";
@@ -107,7 +107,7 @@ function BoardThumb({
   if (isUnsplash) {
     return (
       <div className={`relative w-full ${aspect}`}>
-        <Image
+        <NextImage
           src={display}
           alt=""
           fill
@@ -138,7 +138,7 @@ function samplePalette(
   url: string,
 ): Promise<string[]> {
   return new Promise((resolve) => {
-    const img = new Image();
+    const img = new window.Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
