@@ -1,0 +1,101 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { api } from "@/lib/api";
+import type { MoodboardResult } from "@/lib/types";
+import { EditableMoodboard } from "@/components/EditableMoodboard";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+function BoardEditorInner() {
+  const params = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const slug = params.slug;
+  const [board, setBoard] = useState<MoodboardResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!slug) return;
+    (async () => {
+      try {
+        const data = await api<MoodboardResult>(`/inspo/moodboards/${slug}`, {
+          auth: false,
+        });
+        setBoard({ ...data, shareSlug: slug });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Not found");
+      }
+    })();
+  }, [slug]);
+
+  const editable = Boolean(
+    board?.editKey && searchParams.get("k") === board.editKey,
+  );
+
+  return (
+    <>
+      {!board && !error && (
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Loading board…
+        </p>
+      )}
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {board && !editable && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          View only — open an edit link or your saved boards library to change
+          this.
+        </p>
+      )}
+
+      {board && (
+        <EditableMoodboard
+          board={board}
+          onBoardUpdate={setBoard}
+          editable={editable}
+        />
+      )}
+    </>
+  );
+}
+
+export default function BoardPage() {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-12 md:px-6 md:py-16">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href="/inspo"
+          className="picko-underline inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          New board
+        </Link>
+        <Link
+          href="/boards"
+          className="picko-underline text-sm text-muted-foreground hover:text-foreground"
+        >
+          Your boards
+        </Link>
+      </div>
+
+      <Suspense
+        fallback={
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            Loading board…
+          </p>
+        }
+      >
+        <BoardEditorInner />
+      </Suspense>
+    </main>
+  );
+}

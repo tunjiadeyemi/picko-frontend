@@ -43,7 +43,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { toPng } from "html-to-image";
-import { api, mediaDisplayUrl } from "@/lib/api";
+import { api, getToken, mediaDisplayUrl } from "@/lib/api";
 import {
   EXTRA_COLORS,
   MOODBOARD_EMOJIS,
@@ -360,7 +360,7 @@ export function EditableMoodboard({
   const [editKey, setEditKey] = useState<string | null>(board.editKey ?? null);
   const [shareUrl, setShareUrl] = useState<string | null>(
     board.shareSlug
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/inspo/b/${board.shareSlug}`
+      ? `${typeof window !== "undefined" ? window.location.origin : ""}/boards/${board.shareSlug}`
       : null,
   );
   const [copied, setCopied] = useState<"view" | "edit" | false>(false);
@@ -408,7 +408,7 @@ export function EditableMoodboard({
 
   useEffect(() => {
     if (board.shareSlug) {
-      setShareUrl(`${window.location.origin}/inspo/b/${board.shareSlug}`);
+      setShareUrl(`${window.location.origin}/boards/${board.shareSlug}`);
     }
   }, [board.shareSlug]);
 
@@ -1497,20 +1497,77 @@ export function EditableMoodboard({
     persist(items.map((i) => (i.id === id ? { ...i, text } : i)));
   }
 
+  function boardViewUrl(slug: string) {
+    return `${window.location.origin}/boards/${slug}`;
+  }
+
+  /** Persist layout while editing (edit key). Does not require account. */
+  async function persistDraft(): Promise<{
+    viewUrl: string;
+    editUrl: string;
+  } | null> {
+    const key = ensureEditKey();
+    const slug = board.shareSlug;
+    if (!slug) {
+      setError("This board has no link yet — generate it from Inspo first.");
+      return null;
+    }
+    const payload = {
+      ...boardMeta(items),
+      editKey: key,
+      shareSlug: slug,
+    };
+    setSaving(true);
+    setError(null);
+    try {
+      await api<SavedMoodboard>(`/inspo/moodboards/${slug}`, {
+        method: "PUT",
+        body: { payload, editKey: key },
+        auth: false,
+      });
+      const viewUrl = boardViewUrl(slug);
+      setShareUrl(viewUrl);
+      onBoardUpdate?.(payload);
+      return { viewUrl, editUrl: `${viewUrl}?k=${key}` };
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update board");
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Save into the signed-in user’s library (requires auth). */
   async function saveBoard() {
+    if (!getToken()) {
+      const key = ensureEditKey();
+      const slug = board.shareSlug;
+      const next = slug
+        ? `/boards/${slug}?k=${encodeURIComponent(key)}`
+        : "/boards";
+      window.location.href = `/login?next=${encodeURIComponent(next)}`;
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const key = ensureEditKey();
-      const payload = { ...boardMeta(items), editKey: key };
+      const payload = {
+        ...boardMeta(items),
+        editKey: key,
+        shareSlug: board.shareSlug,
+      };
       const saved = await api<SavedMoodboard>("/inspo/moodboards", {
         method: "POST",
         body: { payload },
-        auth: false,
       });
-      const url = `${window.location.origin}${saved.sharePath}`;
+      const url = boardViewUrl(saved.shareSlug);
       setShareUrl(url);
-      onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug, editKey: key });
+      onBoardUpdate?.({
+        ...payload,
+        shareSlug: saved.shareSlug,
+        editKey: key,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -1522,31 +1579,7 @@ export function EditableMoodboard({
     viewUrl: string;
     editUrl: string;
   } | null> {
-    const key = ensureEditKey();
-    if (shareUrl && board.shareSlug) {
-      return {
-        viewUrl: shareUrl,
-        editUrl: `${shareUrl}?k=${key}`,
-      };
-    }
-    setSaving(true);
-    try {
-      const payload = { ...boardMeta(items), editKey: key };
-      const saved = await api<SavedMoodboard>("/inspo/moodboards", {
-        method: "POST",
-        body: { payload },
-        auth: false,
-      });
-      const viewUrl = `${window.location.origin}${saved.sharePath}`;
-      setShareUrl(viewUrl);
-      onBoardUpdate?.({ ...payload, shareSlug: saved.shareSlug, editKey: key });
-      return { viewUrl, editUrl: `${viewUrl}?k=${key}` };
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
-      return null;
-    } finally {
-      setSaving(false);
-    }
+    return persistDraft();
   }
 
   async function copyShare(kind: "view" | "edit" = "view") {
@@ -2142,11 +2175,16 @@ export function EditableMoodboard({
                   type="button"
                   variant="outline"
                   className="h-9 rounded-sm"
-                  onClick={saveBoard}
+                  onClick={() => void saveBoard()}
                   disabled={saving}
+                  title={
+                    getToken()
+                      ? "Save to your boards library"
+                      : "Sign in to save this board"
+                  }
                 >
                   {saving ? <Loader2 className="animate-spin" /> : <Share2 />}
-                  Save
+                  {getToken() ? "Save to library" : "Sign in to save"}
                 </Button>
                 <Button
                   type="button"

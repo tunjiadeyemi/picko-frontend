@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Loader2,
@@ -12,8 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
-import type { MoodboardResult, ResolveResult } from "@/lib/types";
-import { EditableMoodboard } from "@/components/EditableMoodboard";
+import type { MoodboardResult, ResolveResult, SavedMoodboard } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +47,6 @@ function slidesFrom(resolved: ResolveResult): string[] {
   return list;
 }
 
-/** API titles are capped at 200 (Instagram captions often exceed that). */
 function clipTitle(title: string | null | undefined): string | undefined {
   if (!title) return undefined;
   const t = title.trim();
@@ -56,6 +55,7 @@ function clipTitle(title: string | null | undefined): string | undefined {
 }
 
 export default function InspoPage() {
+  const router = useRouter();
   const [url, setUrl] = useState("");
   const [aesthetic, setAesthetic] =
     useState<(typeof AESTHETICS)[number]["value"]>("auto");
@@ -68,29 +68,8 @@ export default function InspoPage() {
     slides: string[];
     selected: string;
   } | null>(null);
-  const [board, setBoard] = useState<MoodboardResult | null>(null);
 
   const canBuild = refs.length > 0;
-
-  function pinImageToBoard(imageUrl: string, label?: string) {
-    setBoard((prev) => {
-      if (!prev) return prev;
-      const layout = [...(prev.layout ?? [])];
-      const z = layout.reduce((m, i) => Math.max(m, i.z), 0) + 1;
-      layout.push({
-        id: crypto.randomUUID(),
-        type: "image",
-        x: 28,
-        y: 22,
-        w: 28,
-        h: 34,
-        z,
-        imageUrl,
-        label: label || "Pinned",
-      });
-      return { ...prev, layout };
-    });
-  }
 
   async function resolveUrl(raw: string) {
     const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
@@ -109,7 +88,6 @@ export default function InspoPage() {
     setResolving(true);
     setLoading(true);
     setError(null);
-    setBoard(null);
     setPendingSlides(null);
     try {
       const { resolvedRes, list, primary } = await resolveUrl(url);
@@ -160,11 +138,23 @@ export default function InspoPage() {
     setUrl("");
   }
 
+  async function openBoardDraft(mood: MoodboardResult) {
+    const editKey = crypto.randomUUID();
+    const payload = { ...mood, editKey };
+    const saved = await api<SavedMoodboard>("/inspo/moodboards/draft", {
+      method: "POST",
+      body: { payload },
+      auth: false,
+    });
+    router.push(
+      `/boards/${saved.shareSlug}?k=${encodeURIComponent(editKey)}`,
+    );
+  }
+
   async function buildBoard() {
     if (!refs.length) return;
     setLoading(true);
     setError(null);
-    setBoard(null);
     try {
       const mood = await api<MoodboardResult>("/inspo/moodboard", {
         method: "POST",
@@ -180,11 +170,10 @@ export default function InspoPage() {
           })),
         },
       });
-      setBoard(mood);
+      await openBoardDraft(mood);
     } catch (err) {
       if (err instanceof ApiError) setError(err.message);
       else setError(err instanceof Error ? err.message : "Build failed");
-    } finally {
       setLoading(false);
     }
   }
@@ -197,7 +186,6 @@ export default function InspoPage() {
     }
     setLoading(true);
     setError(null);
-    setBoard(null);
     try {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
@@ -206,7 +194,6 @@ export default function InspoPage() {
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
       const imageBase64 = btoa(binary);
-      // Upload path builds a full board from one image; also stash as a ref
       const mood = await api<MoodboardResult>("/inspo/moodboard/upload", {
         method: "POST",
         auth: false,
@@ -217,20 +204,9 @@ export default function InspoPage() {
           aesthetic,
         },
       });
-      setRefs([
-        {
-          id: crypto.randomUUID(),
-          imageUrl: mood.imageUrl,
-          title: mood.title,
-          source: "image",
-          slides: [mood.imageUrl],
-          selected: mood.imageUrl,
-        },
-      ]);
-      setBoard(mood);
+      await openBoardDraft(mood);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
-    } finally {
       setLoading(false);
     }
   }
@@ -241,7 +217,7 @@ export default function InspoPage() {
   );
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-12 md:px-6 md:py-16">
+    <main className="mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
       <Link
         href="/"
         className="picko-underline mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -250,22 +226,22 @@ export default function InspoPage() {
         Home
       </Link>
 
-      <header className="picko-rise max-w-2xl">
+      <header className="picko-rise">
         <p className="text-[0.7rem] font-semibold tracking-[0.22em] text-[var(--signal)] uppercase">
-          Moodboard
+          New board
         </p>
         <h1 className="font-display mt-3 text-5xl font-semibold tracking-tight md:text-6xl">
-          Style inspo
+          Collect references
         </h1>
-        <p className="mt-4 text-muted-foreground leading-relaxed">
-          Paste links or upload photos — stack references, generate a board,
-          then drag, resize, and rearrange until it feels right.
+        <p className="mt-4 max-w-xl text-muted-foreground leading-relaxed">
+          Paste links or upload photos. When you’re ready, generate opens the
+          board editor — save to your library when you’re signed in.
         </p>
       </header>
 
       <form
         onSubmit={onResolve}
-        className="picko-rise-delay-1 mt-10 max-w-2xl space-y-5 border-t border-foreground/10 pt-8"
+        className="picko-rise-delay-1 mt-10 space-y-5 border-t border-foreground/10 pt-8"
       >
         <div className="space-y-2">
           <Label htmlFor="url">Add a reference URL</Label>
@@ -320,20 +296,20 @@ export default function InspoPage() {
             className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-foreground/20 px-4 text-sm font-medium hover:bg-foreground/5"
           >
             <Upload className="size-4" />
-            Upload image
+            Upload & generate
             <input
               id="file"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               className="sr-only"
-              onChange={(e) => runFromFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => void runFromFile(e.target.files?.[0] ?? null)}
             />
           </Label>
         </div>
 
         {error && (
           <Alert variant="destructive">
-            <AlertTitle>Couldn’t build inspo</AlertTitle>
+            <AlertTitle>Couldn’t continue</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
@@ -350,7 +326,7 @@ export default function InspoPage() {
               add as a reference.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {pendingSlides.slides.map((src, i) => {
               const active = pendingSlides.selected === src;
               return (
@@ -379,67 +355,48 @@ export default function InspoPage() {
               );
             })}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              onClick={confirmPendingSlide}
-              className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
-            >
-              <Plus />
-              Add this slide
-            </Button>
-            {board && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-sm"
-                onClick={() => {
-                  if (!pendingSlides) return;
-                  pinImageToBoard(
-                    pendingSlides.selected,
-                    pendingSlides.resolve.title || "Carousel pin",
-                  );
-                }}
-              >
-                <Plus />
-                Pin slide to board
-              </Button>
-            )}
-          </div>
+          <Button
+            type="button"
+            onClick={confirmPendingSlide}
+            className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
+          >
+            <Plus />
+            Add this slide
+          </Button>
         </section>
       )}
 
       {refs.length > 0 && (
         <section className="mt-10 space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-foreground/10 pt-8">
             <div>
               <h2 className="font-display text-2xl font-semibold tracking-tight">
                 References ({refs.length}/6)
               </h2>
               <p className="text-sm text-muted-foreground">
-                Stack looks, then generate one board.
+                Generate opens the board editor on its own page.
               </p>
             </div>
             <Button
               type="button"
-              onClick={buildBoard}
+              onClick={() => void buildBoard()}
               disabled={!canBuild || loading}
               className="h-11 rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90"
             >
               {loading ? (
                 <>
                   <Loader2 className="animate-spin" />
-                  Building…
+                  Opening…
                 </>
               ) : (
                 <>
                   <Sparkles />
-                  Generate moodboard
+                  Generate
                 </>
               )}
             </Button>
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {refs.map((r) => (
               <li
                 key={r.id}
@@ -459,63 +416,21 @@ export default function InspoPage() {
                     <Link2 className="size-3" />
                     {r.source}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                      onClick={() =>
-                        setRefs((prev) => prev.filter((x) => x.id !== r.id))
-                      }
-                    >
-                      <Trash2 className="size-3" />
-                      Remove
-                    </button>
-                    {board && (
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 text-xs text-[var(--signal)] hover:underline"
-                        onClick={() =>
-                          pinImageToBoard(r.selected, r.title || "Reference")
-                        }
-                      >
-                        <Plus className="size-3" />
-                        Pin to board
-                      </button>
-                    )}
-                  </div>
-                  {board && r.slides.length > 1 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {r.slides.map((s, i) => (
-                        <button
-                          key={`${r.id}-slide-${i}`}
-                          type="button"
-                          title={`Pin slide ${i + 1}`}
-                          onClick={() =>
-                            pinImageToBoard(s, `${r.title || "Ref"} · ${i + 1}`)
-                          }
-                          className="size-8 overflow-hidden border border-foreground/15 hover:border-[var(--signal)]"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={mediaDisplayUrl(s)}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() =>
+                      setRefs((prev) => prev.filter((x) => x.id !== r.id))
+                    }
+                  >
+                    <Trash2 className="size-3" />
+                    Remove
+                  </button>
                 </div>
               </li>
             ))}
           </ul>
         </section>
-      )}
-
-      {board && (
-        <div className="mt-14">
-          <EditableMoodboard board={board} onBoardUpdate={setBoard} editable />
-        </div>
       )}
     </main>
   );

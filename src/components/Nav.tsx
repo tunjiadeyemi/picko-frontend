@@ -49,12 +49,8 @@ export function Nav() {
 
   function signOut() {
     clearToken();
-    window.location.href = "/inspo";
+    window.location.href = "/";
   }
-
-  const role = profile?.role ?? null;
-  const fittingsReady =
-    !!profile?.fittingsObjectKey && profile.fittingsScanStatus === "clean";
 
   const linkClass =
     "picko-underline text-[0.8rem] font-medium tracking-[0.04em] uppercase text-foreground/75 hover:text-foreground";
@@ -74,31 +70,11 @@ export function Nav() {
         </Link>
         <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 md:gap-x-6">
           <Link href="/inspo" className={linkClass}>
-            Inspo
+            New board
           </Link>
-          <Link href="/products" className={linkClass}>
-            Shop
+          <Link href="/boards" className={linkClass}>
+            Boards
           </Link>
-          {role === "vendor" && (
-            <>
-              <Link href="/vendor" className={linkClass}>
-                My products
-              </Link>
-              <Link href="/vendor/upload" className={linkClass}>
-                Upload
-              </Link>
-            </>
-          )}
-          {role === "customer" && (
-            <Link href="/settings" className={linkClass}>
-              Settings
-              {!fittingsReady && (
-                <span className="ml-1.5 text-[0.65rem] tracking-wider text-[var(--signal)]">
-                  · photo
-                </span>
-              )}
-            </Link>
-          )}
           {!loaded ? null : profile ? (
             <button type="button" onClick={signOut} className={linkClass}>
               Sign out

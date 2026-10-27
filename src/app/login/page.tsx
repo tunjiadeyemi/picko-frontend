@@ -11,14 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+
+const AUTH_IMG =
+  "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=1600&auto=format&fit=crop";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/inspo";
+  const next = searchParams.get("next") || "/boards";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"customer" | "vendor">("customer");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -33,7 +34,7 @@ function LoginForm() {
       const path = mode === "signup" ? "/auth/signup" : "/auth/login";
       const body =
         mode === "signup"
-          ? { email, password, role }
+          ? { email, password, role: "customer" as const }
           : { email, password };
       const data = await api<{ accessToken: string; user: AuthUser }>(path, {
         method: "POST",
@@ -50,22 +51,30 @@ function LoginForm() {
   }
 
   return (
-    <div className="picko-rise w-full max-w-md">
-      <p className="font-display text-5xl font-semibold tracking-tight">
+    <div className="picko-rise relative z-10 w-full max-w-md">
+      <Link
+        href="/"
+        className="font-display text-5xl font-semibold tracking-tight text-white md:text-[var(--ink)]"
+      >
         Picko
-      </p>
-      <h1 className="mt-6 text-2xl font-medium tracking-tight">
-        {mode === "signin" ? "Welcome back" : "Create account"}
+      </Link>
+      <h1 className="mt-8 text-2xl font-medium tracking-tight text-white md:text-foreground">
+        {mode === "signin" ? "Welcome back" : "Create your account"}
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm leading-relaxed text-white/70 md:text-muted-foreground">
         {mode === "signin"
-          ? "Sign in to try products on with your fittings photo."
-          : "Vendors upload products. Customers set a fittings photo once."}
+          ? "Sign in to keep your moodboards and open them anytime."
+          : "Save boards to your library, share edit links, pick looks across projects."}
       </p>
 
       <form onSubmit={onSubmit} className="mt-8 space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label
+            htmlFor="email"
+            className="text-white/80 md:text-foreground"
+          >
+            Email
+          </Label>
           <Input
             id="email"
             type="email"
@@ -73,11 +82,16 @@ function LoginForm() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-11 rounded-sm bg-card/80"
+            className="h-11 rounded-sm border-white/20 bg-white/10 text-white placeholder:text-white/40 md:border-input md:bg-card/80 md:text-foreground md:placeholder:text-muted-foreground"
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <Label
+            htmlFor="password"
+            className="text-white/80 md:text-foreground"
+          >
+            Password
+          </Label>
           <PasswordInput
             id="password"
             required
@@ -87,28 +101,9 @@ function LoginForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
-            className="h-11 rounded-sm bg-card/80"
+            className="h-11 rounded-sm border-white/20 bg-white/10 text-white placeholder:text-white/40 md:border-input md:bg-card/80 md:text-foreground md:placeholder:text-muted-foreground"
           />
         </div>
-        {mode === "signup" && (
-          <div className="space-y-2">
-            <Label>I am a</Label>
-            <RadioGroup
-              value={role}
-              onValueChange={(v) => setRole(v as "customer" | "vendor")}
-              className="flex gap-6"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="customer" id="customer" />
-                <Label htmlFor="customer">Customer</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="vendor" id="vendor" />
-                <Label htmlFor="vendor">Vendor</Label>
-              </div>
-            </RadioGroup>
-          </div>
-        )}
         {message && (
           <Alert variant={error ? "destructive" : "default"}>
             <AlertDescription>{message}</AlertDescription>
@@ -132,11 +127,11 @@ function LoginForm() {
         </Button>
       </form>
 
-      <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/60 md:text-muted-foreground">
         {mode === "signin" ? (
           <button
             type="button"
-            className="picko-underline text-foreground"
+            className="picko-underline text-white md:text-foreground"
             onClick={() => setMode("signup")}
           >
             Need an account? Sign up
@@ -144,15 +139,18 @@ function LoginForm() {
         ) : (
           <button
             type="button"
-            className="picko-underline text-foreground"
+            className="picko-underline text-white md:text-foreground"
             onClick={() => setMode("signin")}
           >
             Already have an account? Sign in
           </button>
         )}
         <span aria-hidden>·</span>
-        <Link href="/products" className="picko-underline">
-          Back to shop
+        <Link
+          href="/inspo"
+          className="picko-underline text-white/80 md:text-muted-foreground"
+        >
+          Start a board
         </Link>
       </div>
     </div>
@@ -161,14 +159,44 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="relative mx-auto flex min-h-[calc(100vh-3.75rem)] max-w-6xl items-center px-4 py-16 md:px-6">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 hidden w-1/2 bg-[radial-gradient(ellipse_at_70%_40%,color-mix(in_srgb,var(--signal)_18%,transparent),transparent_60%)] lg:block"
-      />
-      <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-        <LoginForm />
-      </Suspense>
+    <main className="relative flex min-h-[calc(100dvh-3.5rem)] overflow-hidden">
+      <div className="absolute inset-0 md:hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={AUTH_IMG}
+          alt=""
+          className="h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_78%,transparent)]" />
+      </div>
+
+      <div className="relative z-10 flex w-full flex-1 flex-col justify-center px-4 py-16 md:w-[46%] md:px-10 lg:px-16">
+        <div className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_20%_0%,color-mix(in_srgb,var(--signal)_12%,transparent),transparent_55%)] md:block" />
+        <Suspense
+          fallback={<p className="text-muted-foreground">Loading…</p>}
+        >
+          <LoginForm />
+        </Suspense>
+      </div>
+
+      <div className="relative hidden min-h-[calc(100dvh-3.5rem)] flex-1 md:block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={AUTH_IMG}
+          alt=""
+          className="picko-ken absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[var(--ink)] via-[color-mix(in_srgb,var(--ink)_35%,transparent)] to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-10 lg:p-14">
+          <p className="font-display text-3xl font-semibold tracking-tight text-white lg:text-4xl">
+            Curate. Decide. Keep it.
+          </p>
+          <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/65">
+            Moodboards for outfits and briefs — saved to your library when you
+            sign in.
+          </p>
+        </div>
+      </div>
     </main>
   );
 }
