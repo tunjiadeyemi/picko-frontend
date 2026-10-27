@@ -11,24 +11,22 @@ export function LandingPricing() {
 
   return (
     <>
-      <section
-        id="pricing"
-        className="scroll-mt-20 border-t border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_88%,white)]"
-      >
-        <div className="mx-auto max-w-6xl px-4 py-20 md:px-6 md:py-28">
+      <section id="pricing" className="scroll-mt-20 px-3 py-16 md:px-5 md:py-24">
+        <div className="mx-auto w-full max-w-7xl">
           <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
             Pricing
           </p>
           <h2 className="font-display mt-3 max-w-2xl text-3xl font-semibold tracking-tight md:text-4xl">
-            Free to curate. Pro when you want AI.
+            Free to curate.{" "}
+            <span className="font-accent italic font-normal">Pro when you want AI.</span>
           </h2>
           <p className="mt-4 max-w-xl text-[0.95rem] leading-relaxed text-muted-foreground">
             Boards, links, and exports stay free. Upgrade for AI moodboards,
             motion clips, and presentations.
           </p>
 
-          <div className="mt-14 grid gap-10 border-t border-foreground/15 pt-10 md:grid-cols-2 md:gap-16">
-            <div>
+          <div className="mt-12 grid gap-4 md:grid-cols-2 md:gap-5">
+            <div className="rounded-2xl border border-foreground/8 bg-[color-mix(in_srgb,var(--paper)_88%,white)] px-6 py-7 md:px-8 md:py-8">
               <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                 Free
               </p>
@@ -43,14 +41,16 @@ export function LandingPricing() {
               </ul>
               <Link
                 href="/inspo"
-                className="mt-8 inline-flex h-11 items-center gap-2 rounded-sm border border-foreground/20 px-5 text-sm font-semibold tracking-wide uppercase transition hover:border-foreground/40"
+                className="mt-8 inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-white/70 py-2 pr-2 pl-5 text-sm font-medium tracking-wide transition hover:border-foreground/30"
               >
                 Start free
-                <ArrowUpRight className="size-4" />
+                <span className="flex size-8 items-center justify-center rounded-full bg-[var(--ink)] text-white">
+                  <ArrowUpRight className="size-3.5" />
+                </span>
               </Link>
             </div>
 
-            <div>
+            <div className="rounded-2xl border border-foreground/8 bg-[color-mix(in_srgb,var(--paper)_88%,white)] px-6 py-7 md:px-8 md:py-8">
               <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-[var(--signal)] uppercase">
                 Picko Pro
               </p>
@@ -90,10 +90,12 @@ export function LandingPricing() {
               <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="mt-8 inline-flex h-11 items-center gap-2 rounded-sm bg-[var(--signal)] px-5 text-sm font-semibold tracking-wide text-white uppercase transition hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
+                className="mt-8 inline-flex items-center gap-2 rounded-full bg-[var(--ink)] py-2 pr-2 pl-5 text-sm font-medium tracking-wide text-white transition hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
               >
                 Upgrade to Pro
-                <ArrowUpRight className="size-4" />
+                <span className="flex size-8 items-center justify-center rounded-full bg-[var(--signal)] text-white">
+                  <ArrowUpRight className="size-3.5" />
+                </span>
               </button>
             </div>
           </div>

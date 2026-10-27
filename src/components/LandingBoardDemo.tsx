@@ -36,9 +36,9 @@ const INITIAL: DemoItem[] = [
   {
     id: "coat",
     kind: "polaroid",
-    x: 6,
-    y: 10,
-    w: 40,
+    x: 18,
+    y: 14,
+    w: 22,
     rotate: -4,
     z: 3,
     imageUrl: BOARD_A,
@@ -47,9 +47,9 @@ const INITIAL: DemoItem[] = [
   {
     id: "space",
     kind: "photo",
-    x: 52,
-    y: 4,
-    w: 36,
+    x: 48,
+    y: 10,
+    w: 20,
     rotate: 3,
     z: 2,
     imageUrl: BOARD_B,
@@ -57,18 +57,18 @@ const INITIAL: DemoItem[] = [
   {
     id: "goals",
     kind: "goals",
-    x: 28,
-    y: 58,
-    w: 42,
+    x: 32,
+    y: 52,
+    w: 24,
     rotate: -1.5,
     z: 4,
   },
   {
     id: "signal",
     kind: "swatch",
-    x: 72,
-    y: 48,
-    w: 14,
+    x: 64,
+    y: 44,
+    w: 8,
     rotate: 6,
     z: 5,
     color: "#ff3b1f",
@@ -76,9 +76,9 @@ const INITIAL: DemoItem[] = [
   {
     id: "heel",
     kind: "chip",
-    x: 68,
-    y: 68,
-    w: 24,
+    x: 58,
+    y: 62,
+    w: 14,
     rotate: 2,
     z: 1,
     imageUrl: BOARD_C,
@@ -461,9 +461,9 @@ export function LandingBoardDemo() {
         {
           id: crypto.randomUUID(),
           kind: "polaroid",
-          x: 18 + (prev.length % 3) * 8,
-          y: 22 + (prev.length % 2) * 10,
-          w: 34,
+          x: 22 + (prev.length % 3) * 10,
+          y: 24 + (prev.length % 2) * 12,
+          w: 18,
           rotate: prev.length % 2 === 0 ? -3 : 2.5,
           z: maxZ,
           imageUrl,
@@ -486,15 +486,16 @@ export function LandingBoardDemo() {
   }
 
   return (
-    <section className="relative overflow-hidden border-t border-foreground/10 bg-[var(--ink)] py-14 md:py-24">
-      <div className="mx-auto max-w-6xl px-4 md:px-6">
+    <section className="relative px-3 py-4 md:px-5 md:py-6">
+      <div className="relative mx-auto w-full max-w-7xl overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-5 py-12 md:rounded-[2.5rem] md:px-10 md:py-20">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-white/45 uppercase">
               On the board
             </p>
             <h2 className="font-display mt-3 max-w-lg text-3xl font-semibold tracking-tight text-white md:text-4xl">
-              Fashion is home base. Curation travels.
+              Fashion is home base.{" "}
+              <span className="font-accent italic font-normal">Curation travels.</span>
             </h2>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-white/55">
               {hint ?? "Rearrange freely — same energy as the real editor."}
@@ -547,7 +548,7 @@ export function LandingBoardDemo() {
         {/* Interactive plane */}
         <div
           ref={boardRef}
-          className={`landing-board relative mx-auto mt-8 w-full overflow-hidden rounded-sm border border-white/10 bg-[#14161c] select-none touch-pan-y sm:touch-none ${
+          className={`landing-board relative mx-auto mt-8 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#14161c] select-none touch-pan-y sm:touch-none ${
             motion.playing ? "landing-board-playing" : ""
           }`}
           style={{
@@ -602,9 +603,9 @@ export function LandingBoardDemo() {
                   <BoardThumb
                     src={item.imageUrl}
                     aspect="aspect-[4/5]"
-                    sizes="(max-width: 640px) 42vw, 280px"
+                    sizes="(max-width: 640px) 24vw, 160px"
                   />
-                  <p className="px-0.5 py-1.5 text-[0.55rem] tracking-[0.08em] text-[var(--ink)]/70 sm:text-[0.65rem]">
+                  <p className="px-0.5 py-1 text-[0.5rem] tracking-[0.08em] text-[var(--ink)]/70">
                     {item.label || "ref"}
                   </p>
                 </div>
@@ -614,7 +615,7 @@ export function LandingBoardDemo() {
                   <BoardThumb
                     src={item.imageUrl}
                     aspect="aspect-[5/4]"
-                    sizes="(max-width: 640px) 38vw, 240px"
+                    sizes="(max-width: 640px) 22vw, 140px"
                     className="opacity-90"
                   />
                 </div>
@@ -624,19 +625,19 @@ export function LandingBoardDemo() {
                   <BoardThumb
                     src={item.imageUrl}
                     aspect="aspect-[3/4]"
-                    sizes="(max-width: 640px) 28vw, 160px"
+                    sizes="(max-width: 640px) 16vw, 100px"
                   />
                 </div>
               )}
               {item.kind === "goals" && (
-                <div className="border border-white/15 bg-[color-mix(in_srgb,var(--signal)_18%,#1a1c22)] px-3 py-2.5 sm:px-4 sm:py-3">
-                  <p className="text-[0.55rem] font-semibold tracking-[0.14em] text-white/50 uppercase sm:text-[0.6rem]">
+                <div className="border border-white/15 bg-[color-mix(in_srgb,var(--signal)_18%,#1a1c22)] px-2 py-2">
+                  <p className="text-[0.5rem] font-semibold tracking-[0.14em] text-white/50 uppercase">
                     Goals
                   </p>
-                  <p className="mt-1.5 text-xs text-white/85 sm:text-sm">
+                  <p className="mt-1 text-[0.65rem] leading-snug text-white/85">
                     Outfit for Friday dinner
                   </p>
-                  <p className="mt-1 text-xs text-white/45 line-through sm:text-sm">
+                  <p className="mt-0.5 text-[0.65rem] leading-snug text-white/45 line-through">
                     Stay in this palette
                   </p>
                 </div>

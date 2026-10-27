@@ -49,6 +49,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
+  --font-accent: var(--font-accent);
   --font-heading: var(--font-display);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -152,6 +153,9 @@
 @layer utilities {
   .font-display {
     font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  }
+  .font-accent {
+    font-family: var(--font-accent), ui-serif, Georgia, serif;
   }
   .picko-rise {
     animation: picko-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;

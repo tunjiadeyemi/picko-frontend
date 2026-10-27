@@ -9,12 +9,11 @@ export function unsplashPhoto(
 }
 
 export const LANDING_HERO = {
-  id: "photo-1558171813-4c088753af8f",
-  /** Intrinsic aspect used by next/image sizing */
+  /** Moody fashion still — suits the inset hero card */
+  id: "photo-1469334031218-e382a71b716b",
   width: 2400,
   height: 1600,
-  /** Mobile-first: phone ≈ 640–800, tablet 1200, desktop 1600 */
-  src: unsplashPhoto("photo-1558171813-4c088753af8f", { w: 1200, q: 70 }),
+  src: unsplashPhoto("photo-1469334031218-e382a71b716b", { w: 1600, q: 72 }),
 };
 
 export const LANDING_BOARD = {

@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { api, clearToken, getToken } from "@/lib/api";
 import type { Profile } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 
 export function Nav() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -65,17 +64,17 @@ export function Nav() {
   }
 
   const linkClass =
-    "picko-underline text-[0.8rem] font-medium tracking-[0.04em] uppercase text-foreground/75 hover:text-foreground";
+    "text-[0.8rem] font-medium tracking-[0.02em] text-foreground/70 transition hover:text-foreground";
   const menuLinkClass =
-    "block border-b border-foreground/8 px-4 py-3.5 text-[0.85rem] font-medium tracking-[0.04em] uppercase text-foreground/85 hover:bg-foreground/5 hover:text-foreground";
+    "block border-b border-foreground/8 px-4 py-3.5 text-[0.85rem] font-medium tracking-[0.02em] text-foreground/85 hover:bg-foreground/5 hover:text-foreground";
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-40 border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_82%,transparent)] backdrop-blur-md transition-transform duration-300 ease-out ${
+      className={`fixed inset-x-0 top-0 z-40 bg-[color-mix(in_srgb,var(--mist)_78%,white)]/90 backdrop-blur-md transition-transform duration-300 ease-out ${
         hidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
       }`}
     >
-      <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 md:px-6">
+      <div className="relative grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3.5 md:px-6">
         <Link
           href="/"
           className="font-display text-xl font-semibold tracking-tight md:text-2xl"
@@ -84,8 +83,8 @@ export function Nav() {
           Picko
         </Link>
 
-        {/* Desktop / tablet inline nav */}
-        <nav className="hidden items-center justify-end gap-x-6 sm:flex">
+        {/* Center links — desktop */}
+        <nav className="hidden items-center justify-center gap-x-7 md:flex">
           <Link href="/show" className={linkClass}>
             Show
           </Link>
@@ -98,35 +97,35 @@ export function Nav() {
           <Link href="/#pricing" className={linkClass}>
             Pricing
           </Link>
+        </nav>
+
+        <div className="flex items-center justify-end gap-2">
           {!loaded ? null : profile ? (
-            <button type="button" onClick={signOut} className={linkClass}>
+            <button
+              type="button"
+              onClick={signOut}
+              className={`hidden sm:inline ${linkClass}`}
+            >
               Sign out
             </button>
           ) : (
-            <Button
-              size="sm"
-              asChild
-              className="h-8 rounded-sm bg-[var(--signal)] px-3 text-[0.75rem] font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
-            >
-              <Link href="/login">Sign in</Link>
-            </Button>
+            <Link href="/login" className={`hidden sm:inline ${linkClass}`}>
+              Sign in
+            </Link>
           )}
-        </nav>
+          <Link
+            href="/inspo"
+            className="group hidden items-center gap-2 rounded-full bg-[var(--ink)] py-1.5 pr-1.5 pl-4 text-[0.75rem] font-semibold tracking-wide text-white transition hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)] sm:inline-flex"
+          >
+            Start
+            <span className="flex size-7 items-center justify-center rounded-full bg-white/15 transition group-hover:bg-[var(--signal)]">
+              <ArrowUpRight className="size-3.5" />
+            </span>
+          </Link>
 
-        {/* Mobile: menu recovers links that used to be hidden */}
-        <div className="flex items-center gap-2 sm:hidden">
-          {!loaded ? null : profile ? null : (
-            <Button
-              size="sm"
-              asChild
-              className="h-8 rounded-sm bg-[var(--signal)] px-3 text-[0.75rem] font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
-            >
-              <Link href="/login">Sign in</Link>
-            </Button>
-          )}
           <button
             type="button"
-            className="flex size-9 items-center justify-center border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_80%,white)] text-foreground"
+            className="flex size-9 items-center justify-center rounded-full border border-foreground/12 bg-white/60 text-foreground md:hidden"
             aria-expanded={menuOpen}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMenuOpen((v) => !v)}
@@ -137,7 +136,7 @@ export function Nav() {
 
         {menuOpen && (
           <nav
-            className="absolute inset-x-0 top-full border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,white)] shadow-[0_16px_40px_-20px_rgba(12,14,18,0.45)] sm:hidden"
+            className="absolute inset-x-0 top-full border-b border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,white)] shadow-[0_16px_40px_-20px_rgba(12,14,18,0.35)] md:hidden"
             aria-label="Mobile"
           >
             <Link
@@ -168,6 +167,13 @@ export function Nav() {
             >
               Pricing
             </Link>
+            <Link
+              href="/inspo"
+              className={menuLinkClass}
+              onClick={() => setMenuOpen(false)}
+            >
+              Start a board
+            </Link>
             {loaded && profile ? (
               <button
                 type="button"
@@ -176,7 +182,15 @@ export function Nav() {
               >
                 Sign out
               </button>
-            ) : null}
+            ) : (
+              <Link
+                href="/login"
+                className={menuLinkClass}
+                onClick={() => setMenuOpen(false)}
+              >
+                Sign in
+              </Link>
+            )}
           </nav>
         )}
       </div>

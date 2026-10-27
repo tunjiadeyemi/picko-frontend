@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Unbounded } from "next/font/google";
+import { DM_Sans, Instrument_Serif, Unbounded } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,13 @@ const display = Unbounded({
   weight: ["500", "600", "700"],
 });
 
+const accent = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-accent",
+});
+
 export const metadata: Metadata = {
   title: "Picko — moodboard curator",
   description:
@@ -26,7 +33,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={cn("h-full antialiased font-sans", sans.variable, display.variable)}
+      className={cn(
+        "h-full antialiased font-sans",
+        sans.variable,
+        display.variable,
+        accent.variable,
+      )}
     >
       <body className="flex min-h-full flex-col">
         <SmoothScroll />
