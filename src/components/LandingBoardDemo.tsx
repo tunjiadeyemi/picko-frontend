@@ -13,6 +13,7 @@ import { ArrowUpRight, Loader2, Link2, Play, RotateCcw } from "lucide-react";
 import NextImage from "next/image";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
 import { LANDING_BOARD } from "@/lib/landing-images";
+import { ScrollReveal } from "@/components/ScrollReveal";
 import type { ResolveResult } from "@/lib/types";
 
 const BOARD_A = LANDING_BOARD.a.src;
@@ -193,6 +194,7 @@ function samplePalette(
 export function LandingBoardDemo() {
   const boardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const [boardInView, setBoardInView] = useState(false);
   const dragRef = useRef<{
     id: string;
     ox: number;
@@ -245,6 +247,26 @@ export function LandingBoardDemo() {
     idle(() => {
       void samplePalette(BOARD_A).then(setPalette);
     });
+  }, []);
+
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    if (reduceMotion.current) {
+      setBoardInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setBoardInView(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.28 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
   // Drive camera via CSS vars on the stage (compositor-friendly).
@@ -487,6 +509,7 @@ export function LandingBoardDemo() {
 
   return (
     <section className="relative px-3 py-4 md:px-5 md:py-6">
+      <ScrollReveal kind="scaleIn">
       <div className="relative mx-auto w-full max-w-7xl overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-5 py-12 md:rounded-[2.5rem] md:px-10 md:py-20">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -505,7 +528,7 @@ export function LandingBoardDemo() {
             <button
               type="button"
               onClick={playMotion}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-white/20 px-3 text-[0.7rem] font-semibold tracking-wide text-white/85 uppercase hover:border-white/40"
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-white/20 px-3 text-[0.7rem] font-semibold tracking-wide text-white/85 uppercase transition hover:border-white/40 hover:-translate-y-0.5"
             >
               <Play className="size-3.5" />
               {motion.playing ? "Stop" : "Play motion"}
@@ -513,17 +536,17 @@ export function LandingBoardDemo() {
             <button
               type="button"
               onClick={resetBoard}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-white/20 px-3 text-[0.7rem] font-semibold tracking-wide text-white/85 uppercase hover:border-white/40"
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-white/20 px-3 text-[0.7rem] font-semibold tracking-wide text-white/85 uppercase transition hover:border-white/40 hover:-translate-y-0.5"
             >
               <RotateCcw className="size-3.5" />
               Reset
             </button>
             <Link
               href="/inspo"
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm bg-[var(--signal)] px-3 text-[0.7rem] font-semibold tracking-wide text-white uppercase hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
+              className="group inline-flex h-9 items-center gap-1.5 rounded-sm bg-[var(--signal)] px-3 text-[0.7rem] font-semibold tracking-wide text-white uppercase transition hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)] hover:-translate-y-0.5"
             >
               Open full board
-              <ArrowUpRight className="size-3.5" />
+              <ArrowUpRight className="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>
         </div>
@@ -598,6 +621,17 @@ export function LandingBoardDemo() {
                 transform: `translate3d(${scatterX}%, ${scatterY}%, 0) rotate(${rot}deg) scale(${focusBump})`,
               }}
             >
+              <div
+                className={`landing-piece-inner ${boardInView ? "is-entered" : ""} ${
+                  boardInView && !motion.playing && activeId !== item.id
+                    ? "landing-piece-float"
+                    : ""
+                }`}
+                style={{
+                  transitionDelay: boardInView ? `${index * 0.09}s` : "0s",
+                  animationDelay: `${0.7 + index * 0.35}s`,
+                }}
+              >
               {item.kind === "polaroid" && item.imageUrl && (
                 <div className="overflow-hidden border border-white/15 bg-[#F7F6F2] p-[6%]">
                   <BoardThumb
@@ -648,6 +682,7 @@ export function LandingBoardDemo() {
                   style={{ backgroundColor: item.color || "#ff3b1f" }}
                 />
               )}
+              </div>
             </div>
             );
           })}
@@ -706,6 +741,7 @@ export function LandingBoardDemo() {
           .
         </p>
       </div>
+      </ScrollReveal>
     </section>
   );
 }

@@ -218,6 +218,29 @@
   .landing-piece.is-focus {
     z-index: 40;
   }
+  .landing-piece-inner {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+    transition:
+      opacity 0.55s ease,
+      transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .landing-piece-inner.is-entered {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  .landing-piece-inner.is-entered.landing-piece-float {
+    animation: landing-piece-float 5.5s ease-in-out infinite;
+  }
+  @keyframes landing-piece-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -5px, 0);
+    }
+  }
   .landing-board-playing {
     pointer-events: none;
   }
@@ -225,10 +248,19 @@
   .landing-board-playing .landing-piece {
     will-change: transform, opacity;
   }
+  .landing-board-playing .landing-piece-inner {
+    animation: none !important;
+  }
   @media (prefers-reduced-motion: reduce) {
     .landing-board-stage,
-    .landing-piece {
+    .landing-piece,
+    .landing-piece-inner {
       transition: none !important;
+      animation: none !important;
+    }
+    .landing-piece-inner {
+      opacity: 1;
+      transform: none;
     }
   }
 }
