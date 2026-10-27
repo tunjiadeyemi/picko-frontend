@@ -10,15 +10,14 @@ import {
 } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Loader2, Link2, Play, RotateCcw } from "lucide-react";
+import Image from "next/image";
 import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
+import { LANDING_BOARD } from "@/lib/landing-images";
 import type { ResolveResult } from "@/lib/types";
 
-const BOARD_A =
-  "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=640&auto=format&fit=crop";
-const BOARD_B =
-  "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?q=80&w=640&auto=format&fit=crop";
-const BOARD_C =
-  "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=480&auto=format&fit=crop";
+const BOARD_A = LANDING_BOARD.a.src;
+const BOARD_B = LANDING_BOARD.b.src;
+const BOARD_C = LANDING_BOARD.c.src;
 
 type DemoItem = {
   id: string;
@@ -88,6 +87,51 @@ const INITIAL: DemoItem[] = [
 
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
+}
+
+/** Unsplash → next/image; pinned/resolve URLs → lazy plain img (any host). */
+function BoardThumb({
+  src,
+  aspect,
+  sizes,
+  className = "",
+}: {
+  src: string;
+  aspect: string;
+  sizes: string;
+  className?: string;
+}) {
+  const display = mediaDisplayUrl(src);
+  const isUnsplash = display.includes("images.unsplash.com");
+
+  if (isUnsplash) {
+    return (
+      <div className={`relative w-full ${aspect}`}>
+        <Image
+          src={display}
+          alt=""
+          fill
+          sizes={sizes}
+          quality={68}
+          loading="lazy"
+          draggable={false}
+          className={`object-cover pointer-events-none ${className}`}
+        />
+      </div>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={display}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={`w-full object-cover pointer-events-none ${aspect} ${className}`}
+    />
+  );
 }
 
 function samplePalette(
@@ -555,13 +599,10 @@ export function LandingBoardDemo() {
             >
               {item.kind === "polaroid" && item.imageUrl && (
                 <div className="overflow-hidden border border-white/15 bg-[#F7F6F2] p-[6%]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={mediaDisplayUrl(item.imageUrl)}
-                    alt=""
-                    draggable={false}
-                    decoding="async"
-                    className="aspect-[4/5] w-full object-cover pointer-events-none"
+                  <BoardThumb
+                    src={item.imageUrl}
+                    aspect="aspect-[4/5]"
+                    sizes="(max-width: 640px) 42vw, 280px"
                   />
                   <p className="px-0.5 py-1.5 text-[0.55rem] tracking-[0.08em] text-[var(--ink)]/70 sm:text-[0.65rem]">
                     {item.label || "ref"}
@@ -570,25 +611,20 @@ export function LandingBoardDemo() {
               )}
               {item.kind === "photo" && item.imageUrl && (
                 <div className="overflow-hidden border border-white/10 bg-white/10">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={mediaDisplayUrl(item.imageUrl)}
-                    alt=""
-                    draggable={false}
-                    decoding="async"
-                    className="aspect-[5/4] w-full object-cover opacity-90 pointer-events-none"
+                  <BoardThumb
+                    src={item.imageUrl}
+                    aspect="aspect-[5/4]"
+                    sizes="(max-width: 640px) 38vw, 240px"
+                    className="opacity-90"
                   />
                 </div>
               )}
               {item.kind === "chip" && item.imageUrl && (
                 <div className="overflow-hidden border border-white/20 opacity-90">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={mediaDisplayUrl(item.imageUrl)}
-                    alt=""
-                    draggable={false}
-                    decoding="async"
-                    className="aspect-[3/4] w-full object-cover pointer-events-none"
+                  <BoardThumb
+                    src={item.imageUrl}
+                    aspect="aspect-[3/4]"
+                    sizes="(max-width: 640px) 28vw, 160px"
                   />
                 </div>
               )}

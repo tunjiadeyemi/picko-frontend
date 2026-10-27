@@ -1,10 +1,9 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { LandingBoardDemo } from "@/components/LandingBoardDemo";
 import { LandingPricing } from "@/components/LandingPricing";
-
-const HERO_IMG =
-  "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=1600&auto=format&fit=crop";
+import { LANDING_HERO } from "@/lib/landing-images";
 
 export default function HomePage() {
   return (
@@ -12,11 +11,14 @@ export default function HomePage() {
       {/* ── Hero: one composition, brand first ── */}
       <section className="relative flex min-h-[calc(100dvh-3.5rem)] flex-col overflow-hidden picko-grain">
         <div className="absolute inset-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={HERO_IMG}
+          <Image
+            src={LANDING_HERO.src}
             alt=""
-            className="picko-ken h-full w-full object-cover object-center"
+            fill
+            priority
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 100vw, 1400px"
+            quality={68}
+            className="picko-ken object-cover object-center"
           />
           <div className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_72%,transparent)]" />
           <div className="absolute inset-0 bg-gradient-to-t from-[var(--ink)] via-transparent to-[color-mix(in_srgb,var(--ink)_45%,transparent)]" />
