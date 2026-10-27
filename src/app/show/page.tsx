@@ -143,28 +143,28 @@ export default function ShowPage() {
             void enterShow();
           }
         }}
-        className="relative z-10 flex min-h-[80svh] cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)] focus-visible:ring-offset-2"
+        className="relative z-10 flex h-[80svh] max-h-[80svh] cursor-pointer flex-col overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)] focus-visible:ring-offset-2"
       >
-        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pt-12 md:px-6 md:pt-16">
+        <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-y-auto px-4 pt-10 md:px-6 md:pt-12">
           <Link
             href="/"
             onClick={(e) => e.stopPropagation()}
-            className="picko-underline mb-8 inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            className="picko-underline mb-5 inline-flex w-fit shrink-0 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
             Home
           </Link>
 
-          <div className="picko-rise flex flex-1 flex-col justify-center gap-12 py-8 md:gap-16 md:py-10">
+          <div className="picko-rise flex min-h-0 flex-1 flex-col justify-center gap-6 py-4 md:gap-8 md:py-6">
             <header className="flex flex-wrap items-end justify-between gap-8">
               <div className="max-w-2xl">
                 <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
                   Spacery · discovery
                 </p>
-                <h1 className="font-display mt-3 text-5xl font-semibold tracking-tight md:text-7xl">
+                <h1 className="font-display mt-2 text-4xl font-semibold tracking-tight md:text-6xl">
                   The show
                 </h1>
-                <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground/80 md:text-lg">
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-foreground/80 md:text-base">
                   Fashion-first drops from Unsplash — editorial, street,
                   evening, workwear. Scroll the parallax stage, click a frame,
                   pin it straight onto a board.
@@ -248,7 +248,7 @@ export default function ShowPage() {
               </Button>
             </form>
 
-            <div className="picko-rise-delay-1 grid gap-10 border-t border-foreground/10 pt-10 md:grid-cols-12 md:gap-8">
+            <div className="picko-rise-delay-1 grid gap-6 border-t border-foreground/10 pt-6 md:grid-cols-12 md:gap-8">
               <div className="md:col-span-4">
                 <p className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                   How it moves
@@ -329,7 +329,7 @@ export default function ShowPage() {
             )}
           </div>
 
-          <div className="picko-rise-delay-3 mt-auto flex flex-col items-center gap-3 pb-10 pt-8">
+          <div className="picko-rise-delay-3 mt-auto flex shrink-0 flex-col items-center gap-2 pb-6 pt-4">
             <button
               type="button"
               onClick={(e) => {
