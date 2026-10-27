@@ -2,26 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  Check,
-  Clapperboard,
-  Loader2,
-  Presentation,
-  Sparkles,
-  Wand2,
-} from "lucide-react";
+import { ArrowUpRight, Check, Loader2 } from "lucide-react";
 import { api, ApiError, getToken } from "@/lib/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -42,26 +27,10 @@ type Props = {
 };
 
 const FEATURES = [
-  {
-    icon: Wand2,
-    title: "AI moodboards",
-    body: "Board copy shaped from your references",
-  },
-  {
-    icon: Clapperboard,
-    title: "Motion export",
-    body: "Ken Burns story clip ready to share",
-  },
-  {
-    icon: Presentation,
-    title: "Presentations",
-    body: "Turn a board into a client-ready deck",
-  },
-  {
-    icon: Sparkles,
-    title: "Priority try-on",
-    body: "Stay ahead when quotas get tight",
-  },
+  "AI moodboard copy from your references",
+  "Motion export (story WebM)",
+  "Generate presentations from a board",
+  "Priority try-on when quotas are tight",
 ] as const;
 
 export function PricingModal({
@@ -76,7 +45,10 @@ export function PricingModal({
   const selected = PICKO_PRO_PLANS[cadence];
 
   useEffect(() => {
-    if (open) setSignedIn(!!getToken());
+    if (open) {
+      setSignedIn(!!getToken());
+      setError(null);
+    }
   }, [open]);
 
   async function upgrade() {
@@ -105,129 +77,89 @@ export function PricingModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton
-        className="gap-0 overflow-hidden rounded-2xl border-0 bg-[color-mix(in_srgb,var(--paper)_92%,white)] p-0 ring-1 ring-foreground/10 sm:max-w-lg"
+        className="gap-0 overflow-hidden rounded-2xl border border-foreground/10 bg-[color-mix(in_srgb,var(--paper)_96%,white)] p-0 shadow-[0_24px_80px_-32px_rgba(12,14,18,0.45)] sm:max-w-[26rem]"
       >
-        <div className="relative overflow-hidden bg-[var(--ink)] px-6 pt-6 pb-7 text-white">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-[var(--signal)]/35 blur-3xl"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-white/10 blur-3xl"
-          />
-          <DialogHeader className="relative gap-3 text-left">
-            <Badge className="w-fit rounded-full border-0 bg-white/12 px-2.5 text-[0.65rem] font-semibold tracking-[0.14em] text-white uppercase hover:bg-white/12">
-              Picko Pro
-            </Badge>
-            <DialogTitle className="font-display text-2xl font-semibold tracking-tight text-white md:text-[1.7rem]">
-              Unlock {featureLabel}
-            </DialogTitle>
-            <DialogDescription className="max-w-sm text-[0.95rem] leading-relaxed text-white/65">
-              Free stays free for classic boards. Pro is for AI, motion, and
-              presentation when the brief needs more.
-            </DialogDescription>
-          </DialogHeader>
-        </div>
+        <DialogHeader className="gap-2 px-6 pt-6 pb-5 text-left">
+          <Badge
+            variant="secondary"
+            className="w-fit rounded-full border border-foreground/8 bg-white px-2.5 text-[0.65rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+          >
+            Picko Pro
+          </Badge>
+          <DialogTitle className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            Unlock {featureLabel}
+          </DialogTitle>
+          <DialogDescription className="text-[0.9rem] leading-relaxed text-muted-foreground">
+            Classic boards stay free. Pro adds AI, motion, and presentations
+            when you need them.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="space-y-5 px-6 py-5">
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {FEATURES.map(({ icon: Icon, title, body }) => (
-              <li
-                key={title}
-                className="flex gap-3 rounded-xl border border-foreground/8 bg-white/70 px-3.5 py-3"
-              >
-                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--signal)_12%,white)] text-[var(--signal)]">
-                  <Icon className="size-3.5" />
+        <div className="space-y-5 px-6 pb-5">
+          <ul className="space-y-2.5">
+            {FEATURES.map((item) => (
+              <li key={item} className="flex items-start gap-2.5 text-sm">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--signal)_14%,white)] text-[var(--signal)]">
+                  <Check className="size-3 stroke-[2.5]" />
                 </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium tracking-tight text-foreground">
-                    {title}
-                  </p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                    {body}
-                  </p>
-                </div>
+                <span className="leading-snug text-foreground/85">{item}</span>
               </li>
             ))}
           </ul>
 
           <Separator className="bg-foreground/8" />
 
-          <div className="space-y-2.5">
-            <Label className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              Choose a plan
-            </Label>
-            <RadioGroup
-              value={cadence}
-              onValueChange={(value) => setCadence(value as PickoProCadence)}
-              className="grid gap-2.5 sm:grid-cols-2"
-            >
-              {(Object.keys(PICKO_PRO_PLANS) as PickoProCadence[]).map((key) => {
-                const plan = PICKO_PRO_PLANS[key];
-                const active = cadence === key;
-                return (
-                  <Label
-                    key={key}
-                    htmlFor={`plan-${key}`}
-                    className="cursor-pointer"
-                  >
-                    <Card
-                      size="sm"
-                      className={`h-full transition duration-200 ${
-                        active
-                          ? "bg-white ring-2 ring-[var(--ink)]"
-                          : "bg-white/55 ring-foreground/8 hover:ring-foreground/18"
-                      }`}
-                    >
-                      <CardHeader className="gap-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <RadioGroupItem
-                              id={`plan-${key}`}
-                              value={key}
-                              className="border-foreground/25 data-checked:border-[var(--ink)] data-checked:bg-[var(--ink)]"
-                            />
-                            <CardTitle className="font-display text-sm font-semibold tracking-tight">
-                              {plan.label}
-                            </CardTitle>
-                          </div>
-                          {key === "yearly" && (
-                            <Badge
-                              variant="secondary"
-                              className="rounded-full bg-[color-mix(in_srgb,var(--signal)_12%,white)] text-[0.65rem] text-[var(--signal)]"
-                            >
-                              Best value
-                            </Badge>
-                          )}
-                        </div>
-                        <CardDescription className="text-foreground">
-                          <span className="font-display text-xl font-semibold tracking-tight text-foreground">
-                            {plan.ngn}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {plan.period}
-                          </span>
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent className="pt-0">
-                        <p className="text-xs text-muted-foreground">
-                          {plan.usd}
-                          {plan.period}
-                        </p>
-                        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                          {active ? (
-                            <Check className="size-3 text-[var(--signal)]" />
-                          ) : null}
-                          {plan.note}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </Label>
-                );
-              })}
-            </RadioGroup>
-          </div>
+          <RadioGroup
+            value={cadence}
+            onValueChange={(value) => setCadence(value as PickoProCadence)}
+            className="gap-2"
+          >
+            {(Object.keys(PICKO_PRO_PLANS) as PickoProCadence[]).map((key) => {
+              const plan = PICKO_PRO_PLANS[key];
+              const active = cadence === key;
+              return (
+                <Label
+                  key={key}
+                  htmlFor={`plan-${key}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border bg-white px-3.5 py-3.5 transition ${
+                    active
+                      ? "border-[var(--ink)] shadow-[0_1px_0_rgba(12,14,18,0.04)]"
+                      : "border-foreground/10 hover:border-foreground/25"
+                  }`}
+                >
+                  <RadioGroupItem
+                    id={`plan-${key}`}
+                    value={key}
+                    className="border-foreground/25 data-checked:border-[var(--ink)] data-checked:bg-[var(--ink)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold tracking-tight">
+                        {plan.label}
+                      </span>
+                      {key === "yearly" && (
+                        <Badge className="rounded-full border-0 bg-[color-mix(in_srgb,var(--signal)_12%,white)] px-2 text-[0.65rem] font-semibold text-[var(--signal)] hover:bg-[color-mix(in_srgb,var(--signal)_12%,white)]">
+                          Save 2 months
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {plan.note}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-display text-base font-semibold tracking-tight tabular-nums">
+                      {plan.ngn}
+                    </p>
+                    <p className="text-[0.7rem] text-muted-foreground tabular-nums">
+                      {plan.usd}
+                      {plan.period}
+                    </p>
+                  </div>
+                </Label>
+              );
+            })}
+          </RadioGroup>
 
           {error && (
             <Alert variant="destructive" className="rounded-xl">
@@ -236,13 +168,13 @@ export function PricingModal({
           )}
         </div>
 
-        <DialogFooter className="mx-0 mb-0 rounded-none border-t border-foreground/8 bg-white/70 p-4 sm:flex-col sm:space-x-0">
+        <DialogFooter className="mx-0 mb-0 flex-col gap-2.5 rounded-none border-t border-foreground/8 bg-white/80 p-5 sm:flex-col sm:space-x-0">
           {signedIn ? (
             <Button
               type="button"
               disabled={loading}
               onClick={() => void upgrade()}
-              className="group h-11 w-full justify-between gap-3 rounded-full bg-[var(--ink)] py-1.5 pr-1.5 pl-5 text-sm font-medium tracking-wide text-white hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
+              className="group h-11 w-full justify-between gap-3 rounded-full bg-[var(--ink)] py-1.5 pr-1.5 pl-5 text-sm font-medium text-white hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
             >
               {loading ? (
                 <>
@@ -255,10 +187,10 @@ export function PricingModal({
               ) : (
                 <>
                   <span>
-                    Upgrade · {selected.ngn}
+                    Continue · {selected.ngn}
                     {selected.period}
                   </span>
-                  <span className="flex size-7 items-center justify-center rounded-full bg-[var(--signal)] transition group-hover:scale-110">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-[var(--signal)] transition group-hover:scale-105">
                     <ArrowUpRight className="size-3.5" />
                   </span>
                 </>
@@ -267,7 +199,7 @@ export function PricingModal({
           ) : (
             <Button
               asChild
-              className="group h-11 w-full justify-between gap-3 rounded-full bg-[var(--ink)] py-1.5 pr-1.5 pl-5 text-sm font-medium tracking-wide text-white hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
+              className="group h-11 w-full justify-between gap-3 rounded-full bg-[var(--ink)] py-1.5 pr-1.5 pl-5 text-sm font-medium text-white hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
             >
               <Link href={`/login?next=${encodeURIComponent("/#pricing")}`}>
                 Sign in to upgrade
@@ -277,7 +209,7 @@ export function PricingModal({
               </Link>
             </Button>
           )}
-          <p className="text-center text-[0.7rem] text-muted-foreground">
+          <p className="text-center text-[0.7rem] leading-relaxed text-muted-foreground">
             Cancel anytime. Classic boards stay free.
           </p>
         </DialogFooter>
