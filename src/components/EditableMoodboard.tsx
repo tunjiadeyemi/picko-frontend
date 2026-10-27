@@ -94,29 +94,44 @@ function ToolLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** Top strip — move only (sits above north resize hit). */
+/** Top strip — grip moves the card; optional editable title (notes). */
 function CardDragBar({
   label,
   onMoveStart,
+  onLabelChange,
 }: {
   label: string;
   onMoveStart: (e: ReactPointerEvent) => void;
+  onLabelChange?: (value: string) => void;
 }) {
   return (
-    <div
-      role="presentation"
-      className="relative z-30 flex shrink-0 cursor-grab touch-none items-center gap-1 border-b border-foreground/10 px-2 py-1.5 active:cursor-grabbing"
-      title="Drag to move"
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        onMoveStart(e);
-      }}
-    >
-      <GripVertical className="size-3.5 shrink-0 text-foreground/35" />
-      <span className="min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-        {label}
-      </span>
+    <div className="relative z-30 flex shrink-0 items-center gap-1 border-b border-foreground/10 px-2 py-1.5">
+      <button
+        type="button"
+        title="Drag to move"
+        className="flex shrink-0 cursor-grab touch-none items-center justify-center text-foreground/35 hover:text-foreground/60 active:cursor-grabbing"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          onMoveStart(e);
+        }}
+      >
+        <GripVertical className="size-3.5" />
+      </button>
+      {onLabelChange ? (
+        <input
+          className="min-w-0 flex-1 bg-transparent text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase outline-none placeholder:text-foreground/30"
+          value={label}
+          placeholder="Title…"
+          aria-label="Note title"
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => onLabelChange(e.target.value)}
+        />
+      ) : (
+        <span className="min-w-0 truncate text-[0.6rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+          {label}
+        </span>
+      )}
     </div>
   );
 }
@@ -356,7 +371,7 @@ export function EditableMoodboard({
   const [boardFullscreen, setBoardFullscreen] = useState(false);
   const [toolGroup, setToolGroup] = useState<
     "add" | "edit" | "image" | "style" | "refs" | "share" | null
-  >("add");
+  >(null);
   const [saving, setSaving] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [removingBgStatus, setRemovingBgStatus] = useState("");
@@ -642,6 +657,14 @@ export function EditableMoodboard({
           checklistItems: patch(i.checklistItems ?? []),
         };
       }),
+    );
+  }
+
+  function updateTextLabel(id: string, label: string) {
+    persist(
+      items.map((i) =>
+        i.id === id && i.type === "text" ? { ...i, label } : i,
+      ),
     );
   }
 
@@ -1745,11 +1768,11 @@ export function EditableMoodboard({
             : "relative sticky top-14 z-20 -mx-4 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
         }
       >
-        {/* Floating toolbar: groups + chrome on one row; group content underneath */}
+        {/* Floating toolbar: opaque chrome so board art can’t bleed through */}
         <div className="pointer-events-none absolute top-3 right-3 left-3 z-40 flex flex-col gap-2">
-          <div className="flex items-center gap-2">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md">
           {editable && utilsVisible && (
-            <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <input
               ref={vectorInputRef}
               type="file"
@@ -1781,10 +1804,10 @@ export function EditableMoodboard({
                   key={id}
                   type="button"
                   onClick={() => toggleToolGroup(id)}
-                  className={`h-8 shrink-0 border bg-transparent px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition hover:bg-foreground/5 ${
+                  className={`h-8 shrink-0 border px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition ${
                     toolGroup === id
-                      ? "border-foreground !bg-foreground text-background hover:!bg-foreground"
-                      : "border-foreground/15 text-foreground/70 hover:border-foreground/40 hover:text-foreground"
+                      ? "border-foreground bg-foreground text-background hover:bg-foreground"
+                      : "border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)] text-foreground/70 hover:border-foreground/40 hover:bg-white hover:text-foreground"
                   }`}
                 >
                   {label}
@@ -1793,14 +1816,14 @@ export function EditableMoodboard({
             </div>
           )}
 
-          <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <div
-              className="inline-flex items-center border border-foreground/15"
+              className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)]"
               title="Zoom board · ⌘/Ctrl + scroll"
             >
               <button
                 type="button"
-                className="flex size-8 items-center justify-center bg-transparent text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
                 disabled={boardZoom <= ZOOM_MIN}
                 aria-label="Zoom out"
                 onClick={() => nudgeZoom(-ZOOM_STEP)}
@@ -1809,7 +1832,7 @@ export function EditableMoodboard({
               </button>
               <button
                 type="button"
-                className="min-w-[3.25rem] border-x border-foreground/15 bg-transparent px-1.5 text-center text-[0.7rem] font-semibold tabular-nums tracking-wide text-foreground/80 hover:bg-foreground/5"
+                className="min-w-[3.25rem] border-x border-foreground/15 px-1.5 text-center text-[0.7rem] font-semibold tabular-nums tracking-wide text-foreground/80 hover:bg-foreground/5"
                 title="Reset to 100%"
                 onClick={() => setBoardZoom(1)}
               >
@@ -1817,7 +1840,7 @@ export function EditableMoodboard({
               </button>
               <button
                 type="button"
-                className="flex size-8 items-center justify-center bg-transparent text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
                 disabled={boardZoom >= ZOOM_MAX}
                 aria-label="Zoom in"
                 onClick={() => nudgeZoom(ZOOM_STEP)}
@@ -1829,7 +1852,7 @@ export function EditableMoodboard({
               type="button"
               variant="outline"
               size="sm"
-              className={`h-8 rounded-sm border-foreground/15 bg-transparent hover:bg-foreground/5 ${boardFullscreen ? "border-[var(--signal)]" : ""}`}
+              className={`h-8 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)] hover:bg-white ${boardFullscreen ? "border-[var(--signal)]" : ""}`}
               onClick={() => void toggleBoardFullscreen()}
               title={
                 boardFullscreen ? "Exit fullscreen (Esc)" : "Full window"
@@ -1842,8 +1865,20 @@ export function EditableMoodboard({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-sm border-foreground/15 bg-transparent hover:bg-foreground/5"
-                onClick={() => setUtilsVisible((v) => !v)}
+                className="h-8 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)] hover:bg-white"
+                onClick={() => {
+                  setUtilsVisible((v) => {
+                    const next = !v;
+                    // Always start with groups collapsed — pick Add/Edit/… to reveal tools
+                    if (next) setToolGroup(null);
+                    else {
+                      setToolGroup(null);
+                      setEmojisOpen(false);
+                      setPendingEmoji(null);
+                    }
+                    return next;
+                  });
+                }}
                 title={utilsVisible ? "Hide tools" : "Show tools"}
               >
                 {utilsVisible ? <PanelLeftClose /> : <PanelLeftOpen />}
@@ -1854,7 +1889,7 @@ export function EditableMoodboard({
           </div>
 
           {editable && utilsVisible && toolGroup && (
-            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 [&_button]:bg-transparent [&_button:hover]:bg-foreground/5">
+            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md [&_button]:bg-[color-mix(in_srgb,var(--paper)_90%,white)] [&_button:hover]:bg-white">
             {toolGroup === "add" && (
               <>
                 <ToolLabel>Place</ToolLabel>
@@ -2692,7 +2727,10 @@ export function EditableMoodboard({
                       >
                         {editable ? (
                           <CardDragBar
-                            label={item.label || "Note"}
+                            label={item.label || ""}
+                            onLabelChange={(value) =>
+                              updateTextLabel(item.id, value)
+                            }
                             onMoveStart={(e) => {
                               const root = (
                                 e.currentTarget as HTMLElement
