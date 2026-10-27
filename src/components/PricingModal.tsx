@@ -13,23 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-const PLANS = {
-  monthly: {
-    label: "Monthly",
-    ngn: "₦5,000",
-    usd: "$3.70",
-    period: "/ month",
-    note: "Billed monthly",
-  },
-  yearly: {
-    label: "Yearly",
-    ngn: "₦50,000",
-    usd: "$37.00",
-    period: "/ year",
-    note: "2 months free vs monthly",
-  },
-} as const;
+import {
+  PICKO_PRO_PLANS,
+  type PickoProCadence,
+} from "@/lib/pricing";
 
 type Props = {
   open: boolean;
@@ -42,11 +29,11 @@ export function PricingModal({
   onOpenChange,
   featureLabel = "AI moodboards",
 }: Props) {
-  const [cadence, setCadence] = useState<"monthly" | "yearly">("monthly");
+  const [cadence, setCadence] = useState<PickoProCadence>("monthly");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedIn = typeof window !== "undefined" && !!getToken();
-  const selected = PLANS[cadence];
+  const selected = PICKO_PRO_PLANS[cadence];
 
   async function upgrade() {
     if (!signedIn) return;
@@ -102,8 +89,8 @@ export function PricingModal({
         </ul>
 
         <div className="flex gap-2">
-          {(Object.keys(PLANS) as Array<keyof typeof PLANS>).map((key) => {
-            const plan = PLANS[key];
+          {(Object.keys(PICKO_PRO_PLANS) as PickoProCadence[]).map((key) => {
+            const plan = PICKO_PRO_PLANS[key];
             const active = cadence === key;
             return (
               <button
@@ -123,7 +110,10 @@ export function PricingModal({
                     {plan.period}
                   </span>
                 </div>
-                <div className="opacity-80">{plan.usd}{plan.period}</div>
+                <div className="opacity-80">
+                  {plan.usd}
+                  {plan.period}
+                </div>
                 <div className="mt-1 text-xs opacity-70">{plan.note}</div>
               </button>
             );
@@ -158,7 +148,7 @@ export function PricingModal({
               asChild
               className="h-11 w-full rounded-sm bg-foreground font-semibold tracking-wide uppercase text-background"
             >
-              <Link href={`/login?next=${encodeURIComponent("/inspo")}`}>
+              <Link href={`/login?next=${encodeURIComponent("/#pricing")}`}>
                 Sign in to upgrade
               </Link>
             </Button>

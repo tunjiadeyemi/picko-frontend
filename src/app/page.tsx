@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { LandingPricing } from "@/components/LandingPricing";
 
 const HERO_IMG =
   "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=2400&auto=format&fit=crop";
@@ -167,6 +168,8 @@ export default function HomePage() {
           </ul>
         </div>
       </section>
+
+      <LandingPricing />
 
       {/* ── Close ── */}
       <section className="border-t border-foreground/10 bg-[var(--ink)]">

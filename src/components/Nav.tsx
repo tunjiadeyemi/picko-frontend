@@ -75,6 +75,9 @@ export function Nav() {
           <Link href="/boards" className={linkClass}>
             Boards
           </Link>
+          <Link href="/#pricing" className={linkClass}>
+            Pricing
+          </Link>
           {!loaded ? null : profile ? (
             <button type="button" onClick={signOut} className={linkClass}>
               Sign out
