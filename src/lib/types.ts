@@ -17,6 +17,8 @@ export type Profile = {
   fittingsScanStatus: ScanStatus | null;
   fittingsImageUrl: string | null;
   fittingsUpdatedAt: string | null;
+  plan?: "free" | "pro";
+  subscriptionStatus?: string | null;
 };
 
 export type Product = {

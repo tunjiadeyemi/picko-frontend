@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,22 +12,18 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { api, ApiError, mediaDisplayUrl } from "@/lib/api";
-import type { MoodboardResult, ResolveResult, SavedMoodboard } from "@/lib/types";
+import { api, ApiError, getToken, mediaDisplayUrl } from "@/lib/api";
+import type {
+  MoodboardResult,
+  Profile,
+  ResolveResult,
+  SavedMoodboard,
+} from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const AESTHETICS = [
-  { value: "auto", label: "Auto" },
-  { value: "minimal", label: "Minimal" },
-  { value: "glam", label: "Glam" },
-  { value: "street", label: "Street" },
-  { value: "romantic", label: "Romantic" },
-  { value: "office", label: "Office" },
-  { value: "evening", label: "Evening" },
-] as const;
+import { PricingModal } from "@/components/PricingModal";
 
 type RefDraft = {
   id: string;
@@ -57,12 +53,13 @@ function clipTitle(title: string | null | undefined): string | undefined {
 export default function InspoPage() {
   const router = useRouter();
   const [url, setUrl] = useState("");
-  const [aesthetic, setAesthetic] =
-    useState<(typeof AESTHETICS)[number]["value"]>("auto");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<"classic" | "ai" | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refs, setRefs] = useState<RefDraft[]>([]);
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [isPro, setIsPro] = useState(false);
   const [pendingSlides, setPendingSlides] = useState<{
     resolve: ResolveResult;
     slides: string[];
@@ -70,6 +67,16 @@ export default function InspoPage() {
   } | null>(null);
 
   const canBuild = refs.length > 0;
+
+  useEffect(() => {
+    if (!getToken()) {
+      setIsPro(false);
+      return;
+    }
+    void api<Profile>("/auth/me")
+      .then((me) => setIsPro(me.plan === "pro"))
+      .catch(() => setIsPro(false));
+  }, []);
 
   async function resolveUrl(raw: string) {
     const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
@@ -151,18 +158,22 @@ export default function InspoPage() {
     );
   }
 
-  async function buildBoard() {
+  async function buildBoard(useAi: boolean) {
     if (!refs.length) return;
-    setLoading(true);
+    if (useAi && !isPro) {
+      setPricingOpen(true);
+      return;
+    }
+    setLoading(useAi ? "ai" : "classic");
     setError(null);
     try {
       const mood = await api<MoodboardResult>("/inspo/moodboard", {
         method: "POST",
-        auth: false,
+        auth: useAi ? true : false,
         body: {
-          aesthetic,
           title: clipTitle(refs[0]?.title),
           source: refs[0]?.source,
+          useAi: useAi || undefined,
           references: refs.map((r) => ({
             imageUrl: r.selected,
             title: clipTitle(r.title),
@@ -172,19 +183,25 @@ export default function InspoPage() {
       });
       await openBoardDraft(mood);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError && err.code === "PRO_REQUIRED") {
+        setPricingOpen(true);
+      } else if (err instanceof ApiError) setError(err.message);
       else setError(err instanceof Error ? err.message : "Build failed");
-      setLoading(false);
+      setLoading(null);
     }
   }
 
-  async function runFromFile(file: File | null) {
+  async function addFromFile(file: File | null) {
     if (!file) return;
+    if (refs.length >= 6) {
+      setError("You can add up to 6 references");
+      return;
+    }
     if (file.size > 8_000_000) {
       setError("Image must be 8MB or smaller");
       return;
     }
-    setLoading(true);
+    setUploading(true);
     setError(null);
     try {
       const buf = await file.arrayBuffer();
@@ -193,21 +210,24 @@ export default function InspoPage() {
       for (let i = 0; i < bytes.length; i += 0x8000) {
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
-      const imageBase64 = btoa(binary);
-      const mood = await api<MoodboardResult>("/inspo/moodboard/upload", {
-        method: "POST",
-        auth: false,
-        body: {
-          imageBase64,
-          contentType: file.type || "image/jpeg",
-          title: file.name.replace(/\.[^.]+$/, "") || "Your piece",
-          aesthetic,
+      const mime = file.type || "image/jpeg";
+      const dataUrl = `data:${mime};base64,${btoa(binary)}`;
+      const title = file.name.replace(/\.[^.]+$/, "") || "Upload";
+      setRefs((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          imageUrl: dataUrl,
+          title,
+          source: "image",
+          slides: [dataUrl],
+          selected: dataUrl,
         },
-      });
-      await openBoardDraft(mood);
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
-      setLoading(false);
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -217,7 +237,7 @@ export default function InspoPage() {
   );
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+    <main className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
       <Link
         href="/"
         className="picko-underline mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -254,25 +274,6 @@ export default function InspoPage() {
             className="h-11 rounded-sm bg-card/70"
           />
         </div>
-        <div className="space-y-2">
-          <Label>Aesthetic</Label>
-          <div className="flex flex-wrap gap-2">
-            {AESTHETICS.map((a) => (
-              <button
-                key={a.value}
-                type="button"
-                onClick={() => setAesthetic(a.value)}
-                className={`h-9 rounded-sm border px-3 text-sm transition ${
-                  aesthetic === a.value
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-foreground/15 bg-transparent text-foreground/80 hover:border-foreground/40"
-                }`}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="flex flex-wrap gap-3 pt-2">
           <Button
             type="submit"
@@ -293,16 +294,27 @@ export default function InspoPage() {
           </Button>
           <Label
             htmlFor="file"
-            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-foreground/20 px-4 text-sm font-medium hover:bg-foreground/5"
+            className={`inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-foreground/20 px-4 text-sm font-medium hover:bg-foreground/5 ${
+              refs.length >= 6 || uploading ? "pointer-events-none opacity-50" : ""
+            }`}
           >
-            <Upload className="size-4" />
-            Upload & generate
+            {uploading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Upload className="size-4" />
+            )}
+            {uploading ? "Uploading…" : "Upload"}
             <input
               id="file"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               className="sr-only"
-              onChange={(e) => void runFromFile(e.target.files?.[0] ?? null)}
+              disabled={refs.length >= 6 || uploading}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                e.target.value = "";
+                void addFromFile(f);
+              }}
             />
           </Label>
         </div>
@@ -374,27 +386,50 @@ export default function InspoPage() {
                 References ({refs.length}/6)
               </h2>
               <p className="text-sm text-muted-foreground">
-                Generate opens the board editor on its own page.
+                Mix URL and uploaded refs, then open the board editor.
               </p>
             </div>
-            <Button
-              type="button"
-              onClick={() => void buildBoard()}
-              disabled={!canBuild || loading}
-              className="h-11 rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="animate-spin" />
-                  Opening…
-                </>
-              ) : (
-                <>
-                  <Sparkles />
-                  Generate
-                </>
-              )}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                onClick={() => void buildBoard(false)}
+                disabled={!canBuild || !!loading}
+                className="h-11 rounded-sm bg-foreground px-5 font-semibold tracking-wide uppercase text-background hover:bg-foreground/90"
+              >
+                {loading === "classic" ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    Opening…
+                  </>
+                ) : (
+                  "Generate"
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void buildBoard(true)}
+                disabled={!canBuild || !!loading}
+                className="h-11 rounded-sm border-foreground/20 px-5 font-semibold tracking-wide uppercase"
+              >
+                {loading === "ai" ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    Opening…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles />
+                    Generate with AI
+                    {!isPro && (
+                      <span className="ml-1 text-[0.65rem] font-semibold tracking-wide opacity-70">
+                        Pro
+                      </span>
+                    )}
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
           <ul className="grid gap-3 sm:grid-cols-2">
             {refs.map((r) => (
@@ -432,6 +467,12 @@ export default function InspoPage() {
           </ul>
         </section>
       )}
+
+      <PricingModal
+        open={pricingOpen}
+        onOpenChange={setPricingOpen}
+        featureLabel="AI moodboards"
+      />
     </main>
   );
 }

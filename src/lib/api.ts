@@ -75,12 +75,22 @@ export async function api<T>(path: string, opts: RequestOpts = {}): Promise<T> {
 
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
+    const nested =
+      data.message &&
+      typeof data.message === "object" &&
+      !Array.isArray(data.message)
+        ? (data.message as Record<string, unknown>)
+        : null;
     const message =
       (typeof data.message === "string" && data.message) ||
       (Array.isArray(data.message) && data.message.join(", ")) ||
+      (typeof nested?.message === "string" && nested.message) ||
       (typeof data.error === "string" && data.error) ||
       `Request failed (${res.status})`;
-    const code = typeof data.code === "string" ? data.code : undefined;
+    const code =
+      (typeof data.code === "string" && data.code) ||
+      (typeof nested?.code === "string" && nested.code) ||
+      undefined;
     throw new ApiError(message, res.status, code);
   }
   return data as T;

@@ -34,6 +34,7 @@ import {
   PanelLeftOpen,
   Pipette,
   Plus,
+  Presentation,
   RotateCw,
   Share2,
   Square,
@@ -44,6 +45,7 @@ import {
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { api, getToken, mediaDisplayUrl } from "@/lib/api";
+import { PricingModal } from "@/components/PricingModal";
 import {
   EXTRA_COLORS,
   MOODBOARD_EMOJIS,
@@ -365,6 +367,21 @@ export function EditableMoodboard({
   );
   const [copied, setCopied] = useState<"view" | "edit" | false>(false);
   const [error, setError] = useState<string | null>(null);
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [isPro, setIsPro] = useState(false);
+  const [presentationNote, setPresentationNote] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!getToken()) {
+      setIsPro(false);
+      return;
+    }
+    void api<{ plan?: string }>("/auth/me")
+      .then((me) => setIsPro(me.plan === "pro"))
+      .catch(() => setIsPro(false));
+  }, []);
 
   const selectedId = selectedIds[selectedIds.length - 1] ?? null;
   const selected = useMemo(
@@ -2241,6 +2258,33 @@ export function EditableMoodboard({
                   )}
                   Story PNG
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => {
+                    if (!isPro) {
+                      setPricingOpen(true);
+                      return;
+                    }
+                    setPresentationNote(
+                      "Presentation generation is next — Pro is unlocked for this account.",
+                    );
+                  }}
+                >
+                  <Presentation />
+                  Generate presentation
+                  {!isPro && (
+                    <span className="text-[0.65rem] font-semibold opacity-70">
+                      Pro
+                    </span>
+                  )}
+                </Button>
+                {presentationNote && (
+                  <p className="text-xs text-muted-foreground">
+                    {presentationNote}
+                  </p>
+                )}
               </>
             )}
 
@@ -3021,6 +3065,12 @@ export function EditableMoodboard({
           </div>
         </div>
       )}
+
+      <PricingModal
+        open={pricingOpen}
+        onOpenChange={setPricingOpen}
+        featureLabel="AI presentations"
+      />
     </section>
   );
 }
