@@ -71,6 +71,10 @@ export function PricingModal({
           </li>
           <li className="flex gap-2">
             <Sparkles className="mt-0.5 size-4 shrink-0 text-[var(--signal)]" />
+            Motion export (Ken Burns story clip)
+          </li>
+          <li className="flex gap-2">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-[var(--signal)]" />
             Generate presentation from a board
           </li>
           <li className="flex gap-2">

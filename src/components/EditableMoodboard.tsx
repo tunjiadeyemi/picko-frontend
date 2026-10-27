@@ -27,6 +27,7 @@ import {
   ListChecks,
   ListTodo,
   Loader2,
+  Clapperboard,
   Maximize2,
   Minimize2,
   Minus,
@@ -46,6 +47,10 @@ import {
 import { toPng } from "html-to-image";
 import { api, getToken, mediaDisplayUrl } from "@/lib/api";
 import { PricingModal } from "@/components/PricingModal";
+import {
+  downloadBlob,
+  exportMoodboardMotion,
+} from "@/lib/moodboard-motion";
 import {
   EXTRA_COLORS,
   MOODBOARD_EMOJIS,
@@ -358,7 +363,9 @@ export function EditableMoodboard({
   const [cropping, setCropping] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
-  const [exporting, setExporting] = useState<"feed" | "story" | null>(null);
+  const [exporting, setExporting] = useState<
+    "feed" | "story" | "motion" | null
+  >(null);
   const [editKey, setEditKey] = useState<string | null>(board.editKey ?? null);
   const [shareUrl, setShareUrl] = useState<string | null>(
     board.shareSlug
@@ -1271,6 +1278,35 @@ export function EditableMoodboard({
       a.click();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  async function exportMotion() {
+    if (!isPro) {
+      setPricingOpen(true);
+      return;
+    }
+    if (!boardRef.current) return;
+    setExporting("motion");
+    setError(null);
+    setPresentationNote(null);
+    try {
+      const blob = await exportMoodboardMotion({
+        boardEl: boardRef.current,
+        title: board.title,
+        aesthetic: board.aesthetic,
+        kind: "story",
+        durationMs: 7500,
+        fps: 30,
+      });
+      const safe =
+        (board.aesthetic || "look").replace(/[^a-z0-9-_]+/gi, "-") || "look";
+      downloadBlob(blob, `picko-motion-${safe}.webm`);
+      setPresentationNote("Motion saved (~7.5s story WebM).");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Motion export failed");
     } finally {
       setExporting(null);
     }
@@ -2257,6 +2293,25 @@ export function EditableMoodboard({
                     <ImageDown />
                   )}
                   Story PNG
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => void exportMotion()}
+                  disabled={!!exporting}
+                >
+                  {exporting === "motion" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Clapperboard />
+                  )}
+                  Generate motion
+                  {!isPro && (
+                    <span className="text-[0.65rem] font-semibold opacity-70">
+                      Pro
+                    </span>
+                  )}
                 </Button>
                 <Button
                   type="button"
