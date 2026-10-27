@@ -93,7 +93,6 @@ export default function InspoPage() {
   async function onResolve(e: FormEvent) {
     e.preventDefault();
     setResolving(true);
-    setLoading(true);
     setError(null);
     setPendingSlides(null);
     try {
@@ -112,7 +111,6 @@ export default function InspoPage() {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setResolving(false);
-      setLoading(false);
     }
   }
 
