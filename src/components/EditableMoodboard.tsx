@@ -24,6 +24,7 @@ import {
   ImageDown,
   ImagePlus,
   Layers2,
+  Link2,
   ListChecks,
   ListTodo,
   Loader2,
@@ -45,6 +46,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { toPng } from "html-to-image";
+import { AnimatePresence, motion } from "framer-motion";
 import { api, getToken, mediaDisplayUrl } from "@/lib/api";
 import { PricingModal } from "@/components/PricingModal";
 import {
@@ -66,11 +68,13 @@ import type {
   MoodboardChecklistLine,
   MoodboardLayoutItem,
   MoodboardResult,
+  ResolveResult,
   SavedMoodboard,
   ShopMatch,
 } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   CropImageDialog,
   type CropRect,
@@ -366,6 +370,9 @@ export function EditableMoodboard({
   const [pickerColor, setPickerColor] = useState("#FF3B1F");
   const [emojisOpen, setEmojisOpen] = useState(false);
   const [pendingEmoji, setPendingEmoji] = useState<string | null>(null);
+  const [urlPinOpen, setUrlPinOpen] = useState(false);
+  const [pinUrlDraft, setPinUrlDraft] = useState("");
+  const [pinningUrl, setPinningUrl] = useState(false);
   const [utilsVisible, setUtilsVisible] = useState(false);
   const [boardZoom, setBoardZoom] = useState(1);
   const [boardFullscreen, setBoardFullscreen] = useState(false);
@@ -725,6 +732,55 @@ export function EditableMoodboard({
     });
   }
 
+  function addSwatch(color?: string) {
+    setPendingEmoji(null);
+    setCropOpen(false);
+    setEmojisOpen(false);
+    setUrlPinOpen(false);
+    const hex = (color || pickerColor || "#FF3B1F").toUpperCase();
+    const z = maxZ(items) + 1;
+    const id = crypto.randomUUID();
+    persist([
+      ...items,
+      {
+        id,
+        type: "swatch",
+        x: 68,
+        y: 18,
+        w: 18,
+        h: 16,
+        z,
+        color: hex,
+        label: hex,
+      },
+    ]);
+    setSelectedIds([id]);
+    setPickerColor(hex);
+  }
+
+  function updateSwatch(
+    id: string,
+    patch: { color?: string; label?: string },
+  ) {
+    persist(
+      items.map((i) => {
+        if (i.id !== id || i.type !== "swatch") return i;
+        const color = (patch.color ?? i.color ?? "#000000").toUpperCase();
+        const label =
+          patch.label !== undefined
+            ? patch.label
+            : patch.color
+              ? // Keep custom titles; sync label to hex when it was still the old hex
+                i.label &&
+                i.label.toUpperCase() !== (i.color || "").toUpperCase()
+                ? i.label
+                : color
+              : i.label || color;
+        return { ...i, color, label };
+      }),
+    );
+  }
+
   function applyColor(color: string) {
     const hex = color.toUpperCase();
     if (canRecolor(selected) && selectedId) {
@@ -734,7 +790,16 @@ export function EditableMoodboard({
           if (i.type === "frame") return { ...i, bg: hex, color: hex };
           if (i.type === "checklist") return { ...i, bg: hex };
           if (i.type === "text") return { ...i, color: hex };
-          if (i.type === "swatch") return { ...i, color: hex, label: hex };
+          if (i.type === "swatch") {
+            const keepName =
+              i.label &&
+              i.label.toUpperCase() !== (i.color || "").toUpperCase();
+            return {
+              ...i,
+              color: hex,
+              label: keepName ? i.label : hex,
+            };
+          }
           if (i.type === "line" || i.type === "arrow" || i.type === "icon") {
             return { ...i, stroke: hex, color: hex };
           }
@@ -743,23 +808,7 @@ export function EditableMoodboard({
       );
       return;
     }
-    const z = maxZ(items) + 1;
-    const id = crypto.randomUUID();
-    persist([
-      ...items,
-      {
-        id,
-        type: "swatch",
-        x: 70,
-        y: 20,
-        w: 18,
-        h: 16,
-        z,
-        color: hex,
-        label: hex,
-      },
-    ]);
-    setSelectedIds([id]);
+    addSwatch(hex);
   }
 
   function onCustomColor(e: ChangeEvent<HTMLInputElement>) {
@@ -1227,6 +1276,7 @@ export function EditableMoodboard({
     if (group !== "add") {
       setEmojisOpen(false);
       setPendingEmoji(null);
+      setUrlPinOpen(false);
     }
   }
 
@@ -1253,6 +1303,34 @@ export function EditableMoodboard({
   function pinShopMatch(m: ShopMatch) {
     if (!m.imageUrl) return;
     pinImage(m.imageUrl, m.title);
+  }
+
+  async function pinFromUrl(raw: string) {
+    const url = raw.trim();
+    if (!url || pinningUrl) return;
+    setPinningUrl(true);
+    setError(null);
+    try {
+      const resolved = await api<ResolveResult>("/inspo/resolve", {
+        method: "POST",
+        body: { url },
+        auth: false,
+      });
+      const imageUrl =
+        resolved.imageUrl ||
+        resolved.images?.find((u) => Boolean(u)) ||
+        "";
+      if (!imageUrl) throw new Error("No image found at that link");
+      pinImage(imageUrl, resolved.title || "From URL");
+      setPinUrlDraft("");
+      setUrlPinOpen(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Couldn’t pin that URL",
+      );
+    } finally {
+      setPinningUrl(false);
+    }
   }
 
   async function exportPng(kind: "feed" | "story") {
@@ -1768,11 +1846,31 @@ export function EditableMoodboard({
             : "relative sticky top-14 z-20 -mx-4 flex h-[calc(100dvh-3.5rem)] flex-col border-y border-foreground/10 bg-[color-mix(in_srgb,var(--mist)_96%,transparent)] md:-mx-0 md:border"
         }
       >
-        {/* Floating toolbar: opaque chrome so board art can’t bleed through */}
-        <div className="pointer-events-none absolute top-3 right-3 left-3 z-40 flex flex-col gap-2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md">
-          {editable && utilsVisible && (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        {/* Floating toolbar: compact when closed, full-bleed when Tools open */}
+        <div
+          className={`pointer-events-none absolute top-3 z-40 flex flex-col gap-2 transition-[left,right,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            utilsVisible
+              ? "right-3 left-3 items-stretch"
+              : "right-3 left-auto items-end"
+          }`}
+        >
+          <motion.div
+            layout
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className={`pointer-events-auto flex flex-wrap items-center gap-2 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md ${
+              utilsVisible ? "w-full justify-between" : "w-fit justify-end"
+            }`}
+          >
+          <AnimatePresence initial={false} mode="popLayout">
+            {editable && utilsVisible && (
+              <motion.div
+                key="tool-groups"
+                initial={{ opacity: 0, x: 16, filter: "blur(6px)" }}
+                animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                exit={{ opacity: 0, x: 10, filter: "blur(4px)" }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+              >
             <input
               ref={vectorInputRef}
               type="file"
@@ -1799,10 +1897,17 @@ export function EditableMoodboard({
                     : []),
                   ["share", "Share"],
                 ] as const
-              ).map(([id, label]) => (
-                <button
+              ).map(([id, label], i) => (
+                <motion.button
                   key={id}
                   type="button"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: 0.04 + i * 0.03,
+                    duration: 0.24,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
                   onClick={() => toggleToolGroup(id)}
                   className={`h-8 shrink-0 border px-3 text-[0.7rem] font-semibold tracking-[0.12em] uppercase transition ${
                     toolGroup === id
@@ -1811,12 +1916,13 @@ export function EditableMoodboard({
                   }`}
                 >
                   {label}
-                </button>
+                </motion.button>
               ))}
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div
               className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)]"
               title="Zoom board · ⌘/Ctrl + scroll"
@@ -1875,6 +1981,7 @@ export function EditableMoodboard({
                       setToolGroup(null);
                       setEmojisOpen(false);
                       setPendingEmoji(null);
+                      setUrlPinOpen(false);
                     }
                     return next;
                   });
@@ -1886,10 +1993,18 @@ export function EditableMoodboard({
               </Button>
             )}
           </div>
-          </div>
+          </motion.div>
 
+          <AnimatePresence mode="wait">
           {editable && utilsVisible && toolGroup && (
-            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md [&_button]:bg-[color-mix(in_srgb,var(--paper)_90%,white)] [&_button:hover]:bg-white">
+            <motion.div
+              key={toolGroup}
+              initial={{ opacity: 0, y: -10, scale: 0.98, filter: "blur(4px)" }}
+              animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, y: -6, scale: 0.98, filter: "blur(3px)" }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto flex w-full flex-wrap items-center gap-1.5 rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_92%,white)]/95 px-2 py-1.5 shadow-[0_8px_28px_-12px_rgba(12,14,18,0.35)] backdrop-blur-md [&_button]:bg-[color-mix(in_srgb,var(--paper)_90%,white)] [&_button:hover]:bg-white"
+            >
             {toolGroup === "add" && (
               <>
                 <ToolLabel>Place</ToolLabel>
@@ -1949,6 +2064,7 @@ export function EditableMoodboard({
                   onClick={() => {
                     setEmojisOpen((v) => !v);
                     if (emojisOpen) setPendingEmoji(null);
+                    setUrlPinOpen(false);
                   }}
                 >
                   <span className="text-base leading-none">✨</span>
@@ -1958,10 +2074,37 @@ export function EditableMoodboard({
                   type="button"
                   variant="outline"
                   className="h-9 rounded-sm"
-                  onClick={() => pictureInputRef.current?.click()}
+                  onClick={() => {
+                    setUrlPinOpen(false);
+                    pictureInputRef.current?.click();
+                  }}
                 >
                   <ImagePlus />
                   Picture
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${urlPinOpen ? "border-[var(--signal)]" : ""}`}
+                  onClick={() => {
+                    setUrlPinOpen((v) => !v);
+                    setEmojisOpen(false);
+                    setPendingEmoji(null);
+                  }}
+                  title="Pin from Instagram, product, or image URL"
+                >
+                  <Link2 />
+                  URL
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => addSwatch()}
+                  title="Place a color brick on the board"
+                >
+                  <Pipette />
+                  Color
                 </Button>
               </>
             )}
@@ -2174,23 +2317,62 @@ export function EditableMoodboard({
                   <ToolLabel>
                     <span className="inline-flex items-center gap-1">
                       <Pipette className="size-3.5" />
-                      {selected?.type === "checklist"
-                        ? "Background"
-                        : canRecolor(selected)
-                          ? "Recolor"
-                          : "Swatches"}
+                      {selected?.type === "swatch"
+                        ? "Brick"
+                        : selected?.type === "checklist"
+                          ? "Background"
+                          : canRecolor(selected)
+                            ? "Recolor"
+                            : "Colors"}
                     </span>
                   </ToolLabel>
+                  {selected?.type !== "swatch" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 rounded-sm"
+                      onClick={() => addSwatch()}
+                      title="Add a color brick to the board"
+                    >
+                      + Brick
+                    </Button>
+                  )}
+                  {selected?.type === "swatch" && (
+                    <label
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 border border-foreground/15 px-2 text-[0.7rem] font-medium"
+                      title="Change brick color"
+                    >
+                      <span
+                        className="size-4 border border-foreground/20"
+                        style={{
+                          backgroundColor: selected.color || pickerColor,
+                        }}
+                      />
+                      Edit
+                      <input
+                        type="color"
+                        value={selected.color || pickerColor}
+                        onChange={(e) => {
+                          const hex = e.target.value.toUpperCase();
+                          setPickerColor(hex);
+                          updateSwatch(selected.id, { color: hex });
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  )}
                   {palette.map((c) => (
                     <button
                       key={c}
                       type="button"
                       title={
-                        selected?.type === "checklist"
-                          ? `Background ${c}`
-                          : canRecolor(selected)
-                            ? `Apply ${c} to selected`
-                            : `Add swatch ${c}`
+                        selected?.type === "swatch"
+                          ? `Set brick to ${c}`
+                          : selected?.type === "checklist"
+                            ? `Background ${c}`
+                            : canRecolor(selected)
+                              ? `Apply ${c} to selected`
+                              : `Add brick ${c}`
                       }
                       onClick={() => applyColor(c)}
                       className={`size-7 border transition hover:scale-110 ${
@@ -2206,7 +2388,11 @@ export function EditableMoodboard({
                   ))}
                   <label
                     className="inline-flex h-7 cursor-pointer items-center gap-1.5 border border-foreground/15 px-2 text-[0.7rem] font-medium"
-                    title="Pick any color"
+                    title={
+                      selected?.type === "swatch"
+                        ? "Pick a custom brick color"
+                        : "Pick any color"
+                    }
                   >
                     <span
                       className="size-4 border border-foreground/20"
@@ -2429,13 +2615,49 @@ export function EditableMoodboard({
               </>
             )}
 
+            {toolGroup === "add" && urlPinOpen && (
+              <>
+                <span className="basis-full h-0 w-full" />
+                <form
+                  className="flex w-full max-w-md flex-wrap items-center gap-1.5 sm:flex-nowrap"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void pinFromUrl(pinUrlDraft);
+                  }}
+                >
+                  <Input
+                    value={pinUrlDraft}
+                    onChange={(e) => setPinUrlDraft(e.target.value)}
+                    placeholder="Paste Instagram, product, or image URL"
+                    className="h-9 min-w-0 flex-1 rounded-sm border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_92%,white)]"
+                    disabled={pinningUrl}
+                    autoFocus
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    className="h-9 shrink-0 rounded-sm"
+                    disabled={pinningUrl || !pinUrlDraft.trim()}
+                  >
+                    {pinningUrl ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Link2 />
+                    )}
+                    Pin
+                  </Button>
+                </form>
+              </>
+            )}
+
             {toolGroup === "add" && pendingEmoji && (
               <p className="basis-full text-[0.75rem] text-[var(--signal)]">
                 Click anywhere on the board to place {pendingEmoji}
               </p>
             )}
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
 
         <div className="relative min-h-0 flex-1">
@@ -2712,8 +2934,60 @@ export function EditableMoodboard({
                       </p>
                     )}
                     {item.type === "swatch" && (
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-2 py-1 text-[0.65rem] text-white">
-                        {item.label || item.color}
+                      <div
+                        className={`absolute inset-x-0 bottom-0 flex items-center gap-1 bg-black/50 px-1.5 py-1 ${
+                          editable && isSelected
+                            ? ""
+                            : "pointer-events-none"
+                        }`}
+                        onPointerDown={
+                          editable && isSelected
+                            ? (ev) =>
+                                stopEditZonePointer(ev, () =>
+                                  setSelectedIds([item.id]),
+                                )
+                            : undefined
+                        }
+                      >
+                        {editable && isSelected ? (
+                          <>
+                            <label
+                              className="relative size-4 shrink-0 cursor-pointer overflow-hidden border border-white/40"
+                              title="Change color"
+                            >
+                              <span
+                                className="absolute inset-0"
+                                style={{
+                                  backgroundColor: item.color || "#000",
+                                }}
+                              />
+                              <input
+                                type="color"
+                                value={item.color || "#000000"}
+                                className="absolute inset-0 cursor-pointer opacity-0"
+                                onChange={(e) => {
+                                  const hex = e.target.value.toUpperCase();
+                                  setPickerColor(hex);
+                                  updateSwatch(item.id, { color: hex });
+                                }}
+                              />
+                            </label>
+                            <input
+                              className="min-w-0 flex-1 bg-transparent text-[0.65rem] text-white outline-none placeholder:text-white/45"
+                              value={item.label || ""}
+                              placeholder={item.color || "Hex"}
+                              onChange={(e) =>
+                                updateSwatch(item.id, {
+                                  label: e.target.value,
+                                })
+                              }
+                            />
+                          </>
+                        ) : (
+                          <span className="truncate text-[0.65rem] text-white">
+                            {item.label || item.color}
+                          </span>
+                        )}
                       </div>
                     )}
                     {item.type === "text" && isNoteCard(item) && (
