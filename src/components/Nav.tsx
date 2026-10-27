@@ -69,6 +69,9 @@ export function Nav() {
           Picko
         </Link>
         <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 md:gap-x-6">
+          <Link href="/show" className={linkClass}>
+            Show
+          </Link>
           <Link href="/inspo" className={linkClass}>
             New board
           </Link>

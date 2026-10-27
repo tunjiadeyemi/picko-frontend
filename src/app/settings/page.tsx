@@ -4,13 +4,22 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Upload } from "lucide-react";
 import { api, getToken, uploadToPresignedUrl } from "@/lib/api";
-import type { Profile } from "@/lib/types";
+import type { GalleryAesthetic, Profile } from "@/lib/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const MAX_BYTES = 8_000_000;
+
+const AESTHETICS: { value: GalleryAesthetic; label: string }[] = [
+  { value: "minimal", label: "Minimal" },
+  { value: "glam", label: "Glam" },
+  { value: "street", label: "Street" },
+  { value: "romantic", label: "Romantic" },
+  { value: "office", label: "Office" },
+  { value: "evening", label: "Evening" },
+];
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -19,6 +28,7 @@ export default function SettingsPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [aestheticSaving, setAestheticSaving] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -43,6 +53,30 @@ export default function SettingsPage() {
       }
     })();
   }, []);
+
+  async function saveAesthetic(next: GalleryAesthetic | null) {
+    if (!profile) return;
+    setAestheticSaving(true);
+    setMessage(null);
+    setError(false);
+    try {
+      const me = await api<Profile>("/profiles/me/aesthetic", {
+        method: "PATCH",
+        body: { preferredAesthetic: next },
+      });
+      setProfile(me);
+      setMessage(
+        next
+          ? `Gallery will lean ${next}.`
+          : "Gallery preference cleared — we’ll infer from your boards.",
+      );
+    } catch (err) {
+      setError(true);
+      setMessage(err instanceof Error ? err.message : "Couldn’t save aesthetic");
+    } finally {
+      setAestheticSaving(false);
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -129,6 +163,38 @@ export default function SettingsPage() {
       </header>
 
       <div className="picko-rise-delay-1 mt-10 space-y-6">
+        <div className="space-y-3 border border-foreground/10 bg-card/40 p-4">
+          <div>
+            <p className="text-sm font-medium">Gallery aesthetic</p>
+            <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+              Personalizes the show / drop feed (Unsplash, stock, brands, public
+              art). Leave unset to infer from boards you’ve saved.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {AESTHETICS.map((a) => {
+              const active = profile?.preferredAesthetic === a.value;
+              return (
+                <button
+                  key={a.value}
+                  type="button"
+                  disabled={aestheticSaving}
+                  onClick={() =>
+                    void saveAesthetic(active ? null : a.value)
+                  }
+                  className={`h-9 rounded-sm border px-3 text-sm transition ${
+                    active
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-foreground/15 hover:border-foreground/40"
+                  }`}
+                >
+                  {a.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="overflow-hidden border border-foreground/10 bg-muted">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element

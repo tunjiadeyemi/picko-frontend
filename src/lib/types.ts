@@ -19,6 +19,35 @@ export type Profile = {
   fittingsUpdatedAt: string | null;
   plan?: "free" | "pro";
   subscriptionStatus?: string | null;
+  preferredAesthetic?:
+    | "minimal"
+    | "glam"
+    | "street"
+    | "romantic"
+    | "office"
+    | "evening"
+    | null;
+};
+
+export type GalleryAesthetic = NonNullable<Profile["preferredAesthetic"]>;
+
+export type GalleryItem = {
+  id: string;
+  title: string;
+  imageUrl: string;
+  sourceUrl?: string;
+  sourceType: "unsplash" | "stock" | "brand" | "artwork" | "other";
+  credit: string;
+  attribution?: string;
+  aesthetics: GalleryAesthetic[];
+  tags?: string[];
+};
+
+export type GalleryFeed = {
+  aesthetic: GalleryAesthetic | "mixed";
+  personalized: boolean;
+  source: "url-catalog";
+  items: GalleryItem[];
 };
 
 export type Product = {

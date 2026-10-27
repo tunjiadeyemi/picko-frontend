@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Loader2,
@@ -51,7 +51,23 @@ function clipTitle(title: string | null | undefined): string | undefined {
 }
 
 export default function InspoPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+        </main>
+      }
+    >
+      <InspoPageInner />
+    </Suspense>
+  );
+}
+
+function InspoPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const pinFromShow = useRef(false);
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState<"classic" | "ai" | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -77,6 +93,40 @@ export default function InspoPage() {
       .then((me) => setIsPro(me.plan === "pro"))
       .catch(() => setIsPro(false));
   }, []);
+
+  useEffect(() => {
+    const pinUrl = searchParams.get("url")?.trim();
+    if (!pinUrl || pinFromShow.current) return;
+    pinFromShow.current = true;
+    setUrl(pinUrl);
+    setResolving(true);
+    setError(null);
+    void (async () => {
+      try {
+        const { resolvedRes, list, primary } = await resolveUrl(pinUrl);
+        const titled = searchParams.get("title")?.trim();
+        if (titled) {
+          resolvedRes.title = titled;
+        }
+        if (list.length > 1) {
+          setPendingSlides({
+            resolve: resolvedRes,
+            slides: list,
+            selected: primary,
+          });
+        } else {
+          addRef(resolvedRes, primary, list);
+          setUrl("");
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn’t pin that image");
+      } finally {
+        setResolving(false);
+      }
+    })();
+    // resolveUrl / addRef are stable enough for one-shot deep link
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function resolveUrl(raw: string) {
     const resolvedRes = await api<ResolveResult>("/inspo/resolve", {
