@@ -148,13 +148,20 @@ function samplePalette(
 
 export function LandingBoardDemo() {
   const boardRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
     ox: number;
     oy: number;
     startX: number;
     startY: number;
+    liveX: number;
+    liveY: number;
+    el: HTMLDivElement;
+    boardW: number;
+    boardH: number;
   } | null>(null);
+  const dragRaf = useRef(0);
 
   const [items, setItems] = useState<DemoItem[]>(INITIAL);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -164,12 +171,13 @@ export function LandingBoardDemo() {
     "#F5F0E8",
     "#FF3B1F",
   ]);
-  const [motionPlaying, setMotionPlaying] = useState(false);
-  const [motionFocus, setMotionFocus] = useState<string | null>(null);
-  const [motionBeat, setMotionBeat] = useState<
-    "idle" | "scatter" | "focus" | "finale"
-  >("idle");
-  const [camera, setCamera] = useState({ x: 0, y: 0, s: 1 });
+  /** One object = one React commit per beat (smoother than 3 setStates). */
+  const [motion, setMotion] = useState<{
+    playing: boolean;
+    beat: "idle" | "scatter" | "focus" | "finale";
+    focus: string | null;
+    cam: { x: number; y: number; s: number };
+  }>({ playing: false, beat: "idle", focus: null, cam: { x: 0, y: 0, s: 1 } });
   const motionTimers = useRef<number[]>([]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -185,8 +193,24 @@ export function LandingBoardDemo() {
     reduceMotion.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    void samplePalette(BOARD_A).then(setPalette);
+    // Defer palette — not on critical path
+    const idle =
+      "requestIdleCallback" in window
+        ? window.requestIdleCallback.bind(window)
+        : (cb: () => void) => window.setTimeout(cb, 200);
+    idle(() => {
+      void samplePalette(BOARD_A).then(setPalette);
+    });
   }, []);
+
+  // Drive camera via CSS vars on the stage (compositor-friendly).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.style.setProperty("--cam-x", `${motion.cam.x}%`);
+    stage.style.setProperty("--cam-y", `${motion.cam.y}%`);
+    stage.style.setProperty("--cam-s", String(motion.cam.s));
+  }, [motion.cam]);
 
   function clearMotionTimers() {
     motionTimers.current.forEach((id) => window.clearTimeout(id));
@@ -195,10 +219,12 @@ export function LandingBoardDemo() {
 
   function stopMotion() {
     clearMotionTimers();
-    setMotionPlaying(false);
-    setMotionFocus(null);
-    setMotionBeat("idle");
-    setCamera({ x: 0, y: 0, s: 1 });
+    setMotion({
+      playing: false,
+      beat: "idle",
+      focus: null,
+      cam: { x: 0, y: 0, s: 1 },
+    });
   }
 
   function playMotion() {
@@ -206,116 +232,157 @@ export function LandingBoardDemo() {
       setHint("Motion reduced on this device");
       return;
     }
-    if (motionPlaying) {
+    if (motion.playing) {
       stopMotion();
       return;
     }
     clearMotionTimers();
-    setMotionPlaying(true);
     setHint("Pieces step into focus — like a storyboard pass");
 
     const live = itemsRef.current;
-    const order = live
-      .slice()
-      .sort((a, b) => a.z - b.z)
-      .map((i) => i.id);
-    const sequence = ["coat", "space", "goals", "signal", "heel"].filter((id) =>
+    const curated = ["coat", "space", "goals", "signal", "heel"].filter((id) =>
       live.some((i) => i.id === id),
     );
-    const path = sequence.length >= 3 ? sequence : order.slice(0, 5);
+    // User-pinned refs (URL / extras) — include so Play motion tours them too
+    const pinned = live
+      .filter((i) => !curated.includes(i.id))
+      .sort((a, b) => b.z - a.z)
+      .map((i) => i.id);
+    // Interleave: start with curated story, weave pinned in the middle
+    const full =
+      pinned.length === 0
+        ? curated
+        : [
+            ...curated.slice(0, 2),
+            ...pinned,
+            ...curated.slice(2),
+          ].filter((id, i, arr) => arr.indexOf(id) === i);
+
+    const narrow =
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 640px)").matches;
+    // Cap beats for smoothness; still prefer showing at least one pinned piece
+    const capped = narrow ? full.slice(0, 4) : full.slice(0, 7);
+    const path =
+      pinned.length && !capped.some((id) => pinned.includes(id))
+        ? [...capped.slice(0, -1), pinned[0]!]
+        : capped;
 
     const schedule = (ms: number, fn: () => void) => {
       motionTimers.current.push(window.setTimeout(fn, ms));
     };
 
-    // Beat 1 — pieces flare apart, then we tour each one
-    setMotionBeat("scatter");
-    setMotionFocus(null);
-    setCamera({ x: 2, y: -1, s: 1.04 });
+    setMotion({
+      playing: true,
+      beat: "scatter",
+      focus: null,
+      cam: { x: 1.5, y: -1, s: 1.03 },
+    });
 
+    const step = narrow ? 780 : 880;
     path.forEach((id, i) => {
-      schedule(550 + i * 950, () => {
+      schedule(420 + i * step, () => {
         const piece = itemsRef.current.find((it) => it.id === id);
-        setMotionBeat("focus");
-        setMotionFocus(id);
-        const cx = piece ? -(piece.x + piece.w / 2 - 50) * 0.28 : 0;
-        const cy = piece ? -(piece.y + piece.w * 0.35 - 45) * 0.24 : 0;
-        setCamera({ x: cx, y: cy, s: 1.14 });
-        setItems((prev) => {
-          const maxZ = Math.max(...prev.map((p) => p.z), 0) + 1;
-          return prev.map((p) => (p.id === id ? { ...p, z: maxZ } : p));
+        const cx = piece ? -(piece.x + piece.w / 2 - 50) * 0.24 : 0;
+        const cy = piece ? -(piece.y + 16 - 48) * 0.2 : 0;
+        setMotion({
+          playing: true,
+          beat: "focus",
+          focus: id,
+          cam: { x: cx, y: cy, s: narrow ? 1.1 : 1.12 },
         });
       });
     });
 
-    schedule(550 + path.length * 950 + 150, () => {
-      setMotionBeat("finale");
-      setMotionFocus(null);
-      setCamera({ x: 0, y: 0, s: 1 });
+    schedule(420 + path.length * step + 100, () => {
+      setMotion({
+        playing: true,
+        beat: "finale",
+        focus: null,
+        cam: { x: 0, y: 0, s: 1 },
+      });
     });
 
-    schedule(550 + path.length * 950 + 1300, () => {
+    schedule(420 + path.length * step + 1100, () => {
       stopMotion();
       setHint("Drag to rearrange — or play again");
     });
   }
 
-  useEffect(() => () => clearMotionTimers(), []);
+  useEffect(() => () => {
+    clearMotionTimers();
+    if (dragRaf.current) cancelAnimationFrame(dragRaf.current);
+  }, []);
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent, id: string) => {
-      if (!boardRef.current) return;
+      if (!boardRef.current || motion.playing) return;
       e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      const item = items.find((i) => i.id === id);
+      const el = e.currentTarget as HTMLDivElement;
+      el.setPointerCapture(e.pointerId);
+      const item = itemsRef.current.find((i) => i.id === id);
       if (!item) return;
-      const maxZ = Math.max(...items.map((i) => i.z), 0) + 1;
-      setItems((prev) =>
-        prev.map((i) => (i.id === id ? { ...i, z: maxZ } : i)),
-      );
+      const maxZ = Math.max(...itemsRef.current.map((i) => i.z), 0) + 1;
+      el.style.zIndex = String(maxZ + 10);
+      const rect = boardRef.current.getBoundingClientRect();
       dragRef.current = {
         id,
         ox: item.x,
         oy: item.y,
         startX: e.clientX,
         startY: e.clientY,
+        liveX: item.x,
+        liveY: item.y,
+        el,
+        boardW: rect.width,
+        boardH: rect.height,
       };
       setActiveId(id);
       setHint(null);
     },
-    [items],
+    [motion.playing],
   );
 
   const onPointerMove = useCallback((e: ReactPointerEvent) => {
     const drag = dragRef.current;
-    const board = boardRef.current;
-    if (!drag || !board) return;
-    const rect = board.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return;
-    const dx = ((e.clientX - drag.startX) / rect.width) * 100;
-    const dy = ((e.clientY - drag.startY) / rect.height) * 100;
-    setItems((prev) =>
-      prev.map((i) =>
-        i.id === drag.id
-          ? {
-              ...i,
-              x: clamp(drag.ox + dx, -4, 88),
-              y: clamp(drag.oy + dy, -4, 82),
-            }
-          : i,
-      ),
-    );
+    if (!drag || drag.boardW < 1) return;
+    const dx = ((e.clientX - drag.startX) / drag.boardW) * 100;
+    const dy = ((e.clientY - drag.startY) / drag.boardH) * 100;
+    drag.liveX = clamp(drag.ox + dx, -4, 88);
+    drag.liveY = clamp(drag.oy + dy, -4, 82);
+    if (dragRaf.current) return;
+    dragRaf.current = requestAnimationFrame(() => {
+      dragRaf.current = 0;
+      const d = dragRef.current;
+      if (!d) return;
+      // Direct DOM write — no React re-render while dragging
+      d.el.style.left = `${d.liveX}%`;
+      d.el.style.top = `${d.liveY}%`;
+    });
   }, []);
 
   const onPointerUp = useCallback((e: ReactPointerEvent) => {
-    if (dragRef.current) {
+    const drag = dragRef.current;
+    if (drag) {
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
         /* already released */
       }
+      if (dragRaf.current) {
+        cancelAnimationFrame(dragRaf.current);
+        dragRaf.current = 0;
+      }
+      const { id, liveX, liveY, el } = drag;
+      const maxZ = Math.max(...itemsRef.current.map((i) => i.z), 0) + 1;
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === id ? { ...i, x: liveX, y: liveY, z: maxZ } : i,
+        ),
+      );
+      el.style.zIndex = "";
+      dragRef.current = null;
     }
-    dragRef.current = null;
     setActiveId(null);
   }, []);
 
@@ -396,7 +463,7 @@ export function LandingBoardDemo() {
               className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-white/20 px-3 text-[0.7rem] font-semibold tracking-wide text-white/85 uppercase hover:border-white/40"
             >
               <Play className="size-3.5" />
-              {motionPlaying ? "Stop" : "Play motion"}
+              {motion.playing ? "Stop" : "Play motion"}
             </button>
             <button
               type="button"
@@ -437,39 +504,33 @@ export function LandingBoardDemo() {
         <div
           ref={boardRef}
           className={`landing-board relative mx-auto mt-8 w-full overflow-hidden rounded-sm border border-white/10 bg-[#14161c] touch-none select-none ${
-            motionPlaying ? "landing-board-playing" : ""
+            motion.playing ? "landing-board-playing" : ""
           }`}
           style={{
             aspectRatio: "4 / 5",
             maxHeight: "min(70dvh, 36rem)",
+            contain: "layout paint",
           }}
         >
           <div
-            className="landing-board-stage absolute inset-0 origin-center will-change-transform"
-            style={{
-              transform: `translate(${camera.x}%, ${camera.y}%) scale(${camera.s})`,
-              transition: motionPlaying
-                ? "transform 0.85s cubic-bezier(0.22, 1, 0.36, 1)"
-                : "transform 0.35s ease",
-            }}
+            ref={stageRef}
+            className="landing-board-stage absolute inset-0 origin-center"
+            data-beat={motion.beat}
           >
           {items.map((item, index) => {
-            const isFocus = motionFocus === item.id;
+            const isFocus = motion.focus === item.id;
             const dimmed =
-              motionPlaying &&
-              motionBeat === "focus" &&
-              motionFocus &&
-              !isFocus;
+              motion.playing && motion.beat === "focus" && motion.focus && !isFocus;
             const scatterX =
-              motionBeat === "scatter" ? ((index % 3) - 1) * 4 : 0;
+              motion.beat === "scatter" ? ((index % 3) - 1) * 3 : 0;
             const scatterY =
-              motionBeat === "scatter" ? ((index % 2) * 2 - 1) * 3 : 0;
-            const focusBump = isFocus ? 1.12 : motionBeat === "finale" ? 1.02 : 1;
+              motion.beat === "scatter" ? ((index % 2) * 2 - 1) * 2.5 : 0;
+            const focusBump = isFocus ? 1.1 : 1;
             const rot =
               item.rotate +
               (activeId === item.id ? -2 : 0) +
-              (isFocus ? -3 : 0) +
-              (motionBeat === "scatter" ? (index % 2 === 0 ? -5 : 4) : 0);
+              (isFocus ? -2.5 : 0) +
+              (motion.beat === "scatter" ? (index % 2 === 0 ? -4 : 3) : 0);
 
             return (
             <div
@@ -477,36 +538,29 @@ export function LandingBoardDemo() {
               role="button"
               tabIndex={0}
               aria-label={`Move ${item.label || item.kind}`}
-              onPointerDown={(e) => {
-                if (motionPlaying) return;
-                onPointerDown(e, item.id);
-              }}
+              onPointerDown={(e) => onPointerDown(e, item.id)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              className={`absolute cursor-grab active:cursor-grabbing ${
-                activeId === item.id || isFocus ? "landing-board-lift" : ""
-              }`}
+              className={`landing-piece absolute cursor-grab active:cursor-grabbing ${
+                isFocus ? "is-focus" : ""
+              } ${dimmed ? "is-dim" : ""}`}
               style={{
                 left: `${item.x}%`,
                 top: `${item.y}%`,
                 width: `${item.w}%`,
                 zIndex: isFocus ? 40 : item.z,
-                opacity: dimmed ? 0.35 : 1,
-                filter: dimmed ? "blur(1px)" : undefined,
-                transform: `translate(${scatterX}%, ${scatterY}%) rotate(${rot}deg) scale(${focusBump})`,
-                transition:
-                  "transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease, filter 0.5s ease",
-                touchAction: "none",
+                transform: `translate3d(${scatterX}%, ${scatterY}%, 0) rotate(${rot}deg) scale(${focusBump})`,
               }}
             >
               {item.kind === "polaroid" && item.imageUrl && (
-                <div className="overflow-hidden border border-white/15 bg-[#F7F6F2] p-[6%] shadow-[0_2px_0_rgba(0,0,0,0.25)]">
+                <div className="overflow-hidden border border-white/15 bg-[#F7F6F2] p-[6%]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={mediaDisplayUrl(item.imageUrl)}
                     alt=""
                     draggable={false}
+                    decoding="async"
                     className="aspect-[4/5] w-full object-cover pointer-events-none"
                   />
                   <p className="px-0.5 py-1.5 text-[0.55rem] tracking-[0.08em] text-[var(--ink)]/70 sm:text-[0.65rem]">
@@ -521,6 +575,7 @@ export function LandingBoardDemo() {
                     src={mediaDisplayUrl(item.imageUrl)}
                     alt=""
                     draggable={false}
+                    decoding="async"
                     className="aspect-[5/4] w-full object-cover opacity-90 pointer-events-none"
                   />
                 </div>
@@ -532,6 +587,7 @@ export function LandingBoardDemo() {
                     src={mediaDisplayUrl(item.imageUrl)}
                     alt=""
                     draggable={false}
+                    decoding="async"
                     className="aspect-[3/4] w-full object-cover pointer-events-none"
                   />
                 </div>
