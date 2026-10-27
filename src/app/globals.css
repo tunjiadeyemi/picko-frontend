@@ -127,6 +127,7 @@
   }
 }
 
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -192,5 +193,32 @@
   }
   .picko-underline:hover {
     background-size: 100% 1.5px;
+  }
+  .landing-board-lift {
+    filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
+  }
+  .landing-board-playing {
+    pointer-events: none;
+  }
+  .landing-board-playing::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: radial-gradient(
+      ellipse 70% 55% at 50% 45%,
+      transparent 40%,
+      rgba(0, 0, 0, 0.35) 100%
+    );
+    animation: landing-vignette 0.6s ease both;
+  }
+  @keyframes landing-vignette {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 }

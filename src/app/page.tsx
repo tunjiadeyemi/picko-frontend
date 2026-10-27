@@ -1,15 +1,10 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { LandingBoardDemo } from "@/components/LandingBoardDemo";
 import { LandingPricing } from "@/components/LandingPricing";
 
 const HERO_IMG =
-  "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=2400&auto=format&fit=crop";
-const BOARD_A =
-  "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=900&auto=format&fit=crop";
-const BOARD_B =
-  "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?q=80&w=900&auto=format&fit=crop";
-const BOARD_C =
-  "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=900&auto=format&fit=crop";
+  "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=1600&auto=format&fit=crop";
 
 export default function HomePage() {
   return (
@@ -38,13 +33,19 @@ export default function HomePage() {
             Pin references, shape the board, track goals. Built for getting
             dressed — open enough for sets, spaces, and briefs.
           </p>
-          <div className="picko-rise-delay-3 mt-10">
+          <div className="picko-rise-delay-3 mt-10 flex flex-wrap gap-3">
             <Link
               href="/inspo"
               className="inline-flex h-11 items-center gap-2 rounded-sm bg-[var(--signal)] px-5 text-sm font-semibold tracking-wide text-white uppercase transition hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
             >
               Start a board
               <ArrowUpRight className="size-4" />
+            </Link>
+            <Link
+              href="/#board-demo"
+              className="inline-flex h-11 items-center gap-2 rounded-sm border border-white/25 px-5 text-sm font-semibold tracking-wide text-white/90 uppercase transition hover:border-white/50"
+            >
+              Try the demo
             </Link>
           </div>
         </div>
@@ -71,66 +72,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Visual: board energy ── */}
-      <section className="relative overflow-hidden border-t border-foreground/10 bg-[var(--ink)] py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 md:px-6">
-          <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-white/45 uppercase">
-            On the board
-          </p>
-          <h2 className="font-display mt-3 max-w-lg text-3xl font-semibold tracking-tight text-white md:text-4xl">
-            Fashion is home base. Curation travels.
-          </h2>
-        </div>
-
-        <div className="relative mx-auto mt-12 flex h-[min(52vh,28rem)] max-w-6xl items-center justify-center px-4 md:mt-16 md:px-6">
-          {/* Collage plane — not cards-as-UI, atmospheric board mock */}
-          <div
-            className="picko-rise absolute left-[4%] top-[8%] w-[38%] max-w-xs rotate-[-4deg] overflow-hidden border border-white/15 bg-[#F7F6F2] p-[3%] shadow-[0_2px_0_rgba(0,0,0,0.25)] md:left-[10%]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={BOARD_A}
-              alt=""
-              className="aspect-[4/5] w-full object-cover"
-            />
-            <p className="px-1 py-2 text-[0.65rem] tracking-[0.08em] text-[var(--ink)]/70">
-              ref · coat
-            </p>
-          </div>
-          <div
-            className="picko-rise-delay-1 absolute right-[6%] top-[2%] w-[32%] max-w-[16rem] rotate-[3deg] overflow-hidden border border-white/10 bg-white/10 backdrop-blur-sm md:right-[14%]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={BOARD_B}
-              alt=""
-              className="aspect-[5/4] w-full object-cover opacity-90"
-            />
-          </div>
-          <div
-            className="picko-rise-delay-2 absolute bottom-[6%] left-[28%] w-[36%] max-w-sm rotate-[-1.5deg] border border-white/15 bg-[color-mix(in_srgb,var(--signal)_18%,#1a1c22)] px-4 py-3 md:left-[34%]"
-          >
-            <p className="text-[0.6rem] font-semibold tracking-[0.14em] text-white/50 uppercase">
-              Goals
-            </p>
-            <p className="mt-2 text-sm text-white/85">Outfit for Friday dinner</p>
-            <p className="mt-1 text-sm text-white/45 line-through">
-              Stay in this palette
-            </p>
-          </div>
-          <div className="picko-rise-delay-3 absolute right-[18%] bottom-[18%] hidden size-16 rotate-[6deg] bg-[var(--signal)] sm:block md:size-20" />
-          <div
-            className="picko-fade absolute bottom-[10%] right-[8%] w-[22%] max-w-[9rem] rotate-[2deg] overflow-hidden border border-white/20 opacity-80 md:right-[10%]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={BOARD_C}
-              alt=""
-              className="aspect-[3/4] w-full object-cover"
-            />
-          </div>
-        </div>
-      </section>
+      <div id="board-demo" className="scroll-mt-16">
+        <LandingBoardDemo />
+      </div>
 
       {/* ── Across industries ── */}
       <section className="border-t border-foreground/10">
