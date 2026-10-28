@@ -23,8 +23,11 @@ export function LandingHome() {
 
   return (
     <main className="relative overflow-x-hidden bg-[color-mix(in_srgb,var(--mist)_70%,white)]">
-      {/* Hero — soft diagonal clip wipe */}
-      <section className="px-3 pt-3 pb-4 md:px-5 md:pt-4 md:pb-6">
+      {/* Hero — only this block flips nav to white; everywhere else stays black */}
+      <section
+        data-nav-tone="light"
+        className="px-3 pt-3 pb-4 md:px-5 md:pt-4 md:pb-6"
+      >
         <div className="relative flex min-h-[calc(100dvh-4.75rem)] w-full flex-col overflow-hidden rounded-[1.75rem] bg-[color-mix(in_srgb,var(--mist)_55%,#c8ced8)] md:rounded-[2.5rem]">
           <motion.div
             className="absolute inset-0 will-change-[clip-path]"
@@ -137,8 +140,11 @@ export function LandingHome() {
         </div>
       </section>
 
-      {/* What it is */}
-      <section className="px-3 py-16 md:px-5 md:py-24">
+      {/* What it is · light surface → dark nav text */}
+      <section
+        data-nav-tone="dark"
+        className="px-3 py-16 md:px-5 md:py-24"
+      >
         <div className="mx-auto grid w-full max-w-7xl gap-8 md:grid-cols-12 md:gap-14">
           <ScrollReveal className="md:col-span-5">
             <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
@@ -163,7 +169,10 @@ export function LandingHome() {
       </div>
 
       {/* Across industries */}
-      <section className="px-3 py-16 md:px-5 md:py-24">
+      <section
+        data-nav-tone="dark"
+        className="px-3 py-16 md:px-5 md:py-24"
+      >
         <div className="mx-auto w-full max-w-7xl">
           <ScrollReveal>
             <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
@@ -203,7 +212,10 @@ export function LandingHome() {
       {/* Close */}
       <section className="px-3 pb-6 md:px-5 md:pb-8">
         <ScrollReveal kind="scaleIn">
-          <div className="relative flex w-full flex-col items-start gap-8 overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-6 py-16 md:flex-row md:items-end md:justify-between md:rounded-[2.5rem] md:px-12 md:py-20">
+          <div
+            data-nav-tone="light"
+            className="relative flex w-full flex-col items-start gap-8 overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-6 py-16 md:flex-row md:items-end md:justify-between md:rounded-[2.5rem] md:px-12 md:py-20"
+          >
             <div>
               <p className="font-display text-4xl font-semibold tracking-tight text-white md:text-5xl">
                 Open a board.

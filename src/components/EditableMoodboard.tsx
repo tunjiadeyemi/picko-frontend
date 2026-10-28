@@ -194,22 +194,20 @@ function normalizeRotateDeg(deg: number) {
   return d;
 }
 
-type DragMode =
-  | {
-      kind: "move";
-      id: string;
-      startX: number;
-      startY: number;
-      orig: MoodboardLayoutItem;
-    }
-  | {
-      kind: "resize";
-      id: string;
-      edge: Edge;
-      startX: number;
-      startY: number;
-      orig: MoodboardLayoutItem;
-    };
+type DragMode = {
+  kind: "move" | "resize";
+  id: string;
+  edge?: Edge;
+  startX: number;
+  startY: number;
+  orig: MoodboardLayoutItem;
+  el: HTMLElement;
+  liveX: number;
+  liveY: number;
+  liveW: number;
+  liveH: number;
+  raf: number;
+};
 
 const MIN_W = 4;
 const MIN_H = 3;
@@ -1781,45 +1779,48 @@ export function EditableMoodboard({
     const dx = ((clientX - drag.startX) / bw) * 100;
     const dy = ((clientY - drag.startY) / bh) * 100;
     const orig = drag.orig;
-    const id = drag.id;
 
-    setItems((prev) => {
-      const next = prev.map((it) => {
-        if (it.id !== id) return it;
-        if (drag.kind === "move") {
-          return {
-            ...it,
-            x: clamp(orig.x + dx, 0, 100 - it.w),
-            y: clamp(orig.y + dy, 0, 100 - it.h),
-          };
-        }
-        const edge = drag.edge;
-        let x = orig.x;
-        let y = orig.y;
-        let w = orig.w;
-        let h = orig.h;
-        if (edge.includes("e")) w = clamp(orig.w + dx, MIN_W, 100 - orig.x);
-        if (edge.includes("s")) h = clamp(orig.h + dy, MIN_H, 100 - orig.y);
-        if (edge.includes("w")) {
-          const nextW = clamp(orig.w - dx, MIN_W, orig.x + orig.w);
-          x = orig.x + orig.w - nextW;
-          w = nextW;
-        }
-        if (edge.includes("n")) {
-          const nextH = clamp(orig.h - dy, MIN_H, orig.y + orig.h);
-          y = orig.y + orig.h - nextH;
-          h = nextH;
-        }
-        return {
-          ...it,
-          x,
-          y,
-          w: Math.max(MIN_W, w),
-          h: Math.max(MIN_H, h),
-        };
-      });
-      itemsRef.current = next;
-      return next;
+    if (drag.kind === "move") {
+      drag.liveX = clamp(orig.x + dx, 0, 100 - orig.w);
+      drag.liveY = clamp(orig.y + dy, 0, 100 - orig.h);
+      drag.liveW = orig.w;
+      drag.liveH = orig.h;
+    } else {
+      const edge = drag.edge || "";
+      let x = orig.x;
+      let y = orig.y;
+      let w = orig.w;
+      let h = orig.h;
+      if (edge.includes("e")) w = clamp(orig.w + dx, MIN_W, 100 - orig.x);
+      if (edge.includes("s")) h = clamp(orig.h + dy, MIN_H, 100 - orig.y);
+      if (edge.includes("w")) {
+        const nextW = clamp(orig.w - dx, MIN_W, orig.x + orig.w);
+        x = orig.x + orig.w - nextW;
+        w = nextW;
+      }
+      if (edge.includes("n")) {
+        const nextH = clamp(orig.h - dy, MIN_H, orig.y + orig.h);
+        y = orig.y + orig.h - nextH;
+        h = nextH;
+      }
+      drag.liveX = x;
+      drag.liveY = y;
+      drag.liveW = Math.max(MIN_W, w);
+      drag.liveH = Math.max(MIN_H, h);
+    }
+
+    // Direct DOM — avoid React re-renders on every touchmove (mobile lag)
+    if (drag.raf) return;
+    drag.raf = requestAnimationFrame(() => {
+      const d = dragRef.current;
+      if (!d) return;
+      d.raf = 0;
+      d.el.style.left = `${d.liveX}%`;
+      d.el.style.top = `${d.liveY}%`;
+      if (d.kind === "resize") {
+        d.el.style.width = `${d.liveW}%`;
+        d.el.style.height = `${d.liveH}%`;
+      }
     });
   }
 
@@ -1829,7 +1830,26 @@ export function EditableMoodboard({
     dragCleanupRef.current = null;
     stageRef.current?.classList.remove("moodboard-stage-dragging");
     if (!drag) return;
+    if (drag.raf) {
+      cancelAnimationFrame(drag.raf);
+      drag.raf = 0;
+    }
     dragRef.current = null;
+
+    const nextItems = itemsRef.current.map((it) =>
+      it.id === drag.id
+        ? {
+            ...it,
+            x: drag.liveX,
+            y: drag.liveY,
+            w: drag.liveW,
+            h: drag.liveH,
+          }
+        : it,
+    );
+    itemsRef.current = nextItems;
+    setItems(nextItems);
+
     if (
       drag.kind === "resize" &&
       drag.orig.type === "image" &&
@@ -1860,34 +1880,38 @@ export function EditableMoodboard({
     // Drop any in-flight drag before starting a new one
     dragCleanupRef.current?.();
     dragCleanupRef.current = null;
+    if (dragRef.current?.raf) cancelAnimationFrame(dragRef.current.raf);
     dragRef.current = null;
 
+    e.preventDefault();
     setSelectedIds([item.id]);
     if (fitChooserId && fitChooserId !== item.id) setFitChooserId(null);
-    setItems((prev) => {
-      const top = maxZ(prev) + 1;
-      return prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
-    });
+
     const startX = e.clientX;
     const startY = e.clientY;
     // Snapshot layout from the live list — `item` can be a stale render closure.
     const live = itemsRef.current.find((i) => i.id === item.id) ?? item;
-    dragRef.current = edge
-      ? {
-          kind: "resize",
-          id: item.id,
-          edge,
-          startX,
-          startY,
-          orig: { ...live },
-        }
-      : {
-          kind: "move",
-          id: item.id,
-          startX,
-          startY,
-          orig: { ...live },
-        };
+    const top = maxZ(itemsRef.current) + 1;
+    setItems((prev) => {
+      const next = prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
+      itemsRef.current = next;
+      return next;
+    });
+
+    dragRef.current = {
+      kind: edge ? "resize" : "move",
+      id: item.id,
+      edge: edge ?? undefined,
+      startX,
+      startY,
+      orig: { ...live, z: top },
+      el: captureEl,
+      liveX: live.x,
+      liveY: live.y,
+      liveW: live.w,
+      liveH: live.h,
+      raf: 0,
+    };
 
     const pointerId = e.pointerId;
     const onMove = (ev: PointerEvent) => {
@@ -1954,6 +1978,8 @@ export function EditableMoodboard({
       return;
     }
     e.stopPropagation();
+    // Stop scroll/zoom from winning the gesture before capture + touch-action apply
+    e.preventDefault();
     const el = e.currentTarget as HTMLElement;
     const rect = el.getBoundingClientRect();
     // Notes / checklists use a top drag bar — never treat the chrome as north-resize
@@ -3269,7 +3295,7 @@ export function EditableMoodboard({
         <div className="relative min-h-0 flex-1">
           <div
             ref={boardScrollRef}
-            className={`h-full overflow-auto overscroll-x-contain ${
+            className={`h-full overflow-auto overscroll-x-contain touch-pan-y ${
               isMobile && editable && utilsVisible ? "pb-32" : isMobile ? "pb-16" : ""
             }`}
           >
@@ -3279,7 +3305,7 @@ export function EditableMoodboard({
             >
             <div
               ref={boardRef}
-              className={`relative aspect-[4/5] border shrink-0 select-none ${
+              className={`relative aspect-[4/5] border shrink-0 select-none touch-pan-y ${
                 pendingEmoji ? "cursor-crosshair" : ""
               }`}
               style={{
@@ -3345,7 +3371,10 @@ export function EditableMoodboard({
                         : item.type === "image" && item.cardStyle === "polaroid"
                           ? "shadow-[0_2px_0_rgba(12,14,18,0.08)]"
                           : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"
-                    } ${decorative ? "pointer-events-none" : ""}`}
+                    } ${decorative ? "pointer-events-none" : ""} ${
+                      /* Claim the gesture on pieces so board/page scroll doesn't steal drags */
+                      editable && !decorative ? "touch-none" : ""
+                    }`}
                     style={{
                       left: `${item.x}%`,
                       top: `${item.y}%`,

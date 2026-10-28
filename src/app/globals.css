@@ -493,4 +493,10 @@
 
 .moodboard-stage-dragging .overflow-auto {
   overflow: hidden !important;
+  touch-action: none !important;
+}
+
+/* Editable pieces opt out of scroll so vertical pans move the item, not the board */
+[data-item-id].touch-none {
+  touch-action: none;
 }

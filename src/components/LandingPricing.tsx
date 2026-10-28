@@ -12,7 +12,11 @@ export function LandingPricing() {
 
   return (
     <>
-      <section id="pricing" className="scroll-mt-20 px-3 py-16 md:px-5 md:py-24">
+      <section
+        id="pricing"
+        data-nav-tone="dark"
+        className="scroll-mt-20 px-3 py-16 md:px-5 md:py-24"
+      >
         <div className="mx-auto w-full max-w-7xl">
           <ScrollReveal>
             <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">

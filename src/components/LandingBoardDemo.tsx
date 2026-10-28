@@ -37,9 +37,9 @@ const INITIAL: DemoItem[] = [
   {
     id: "coat",
     kind: "polaroid",
-    x: 18,
-    y: 14,
-    w: 22,
+    x: 10,
+    y: 10,
+    w: 30,
     rotate: -4,
     z: 3,
     imageUrl: BOARD_A,
@@ -49,8 +49,8 @@ const INITIAL: DemoItem[] = [
     id: "space",
     kind: "photo",
     x: 48,
-    y: 10,
-    w: 20,
+    y: 8,
+    w: 28,
     rotate: 3,
     z: 2,
     imageUrl: BOARD_B,
@@ -58,18 +58,18 @@ const INITIAL: DemoItem[] = [
   {
     id: "goals",
     kind: "goals",
-    x: 32,
-    y: 52,
-    w: 24,
+    x: 22,
+    y: 48,
+    w: 32,
     rotate: -1.5,
     z: 4,
   },
   {
     id: "signal",
     kind: "swatch",
-    x: 64,
-    y: 44,
-    w: 8,
+    x: 68,
+    y: 42,
+    w: 12,
     rotate: 6,
     z: 5,
     color: "#ff3b1f",
@@ -78,8 +78,8 @@ const INITIAL: DemoItem[] = [
     id: "heel",
     kind: "chip",
     x: 58,
-    y: 62,
-    w: 14,
+    y: 58,
+    w: 20,
     rotate: 2,
     z: 1,
     imageUrl: BOARD_C,
@@ -510,7 +510,10 @@ export function LandingBoardDemo() {
   return (
     <section className="relative px-3 py-4 md:px-5 md:py-6">
       <ScrollReveal kind="scaleIn">
-      <div className="relative mx-auto w-full max-w-7xl overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-5 py-12 md:rounded-[2.5rem] md:px-10 md:py-20">
+      <div
+        data-nav-tone="light"
+        className="relative mx-auto w-full max-w-7xl overflow-hidden rounded-[1.75rem] bg-[var(--ink)] px-5 py-12 md:rounded-[2.5rem] md:px-10 md:py-20"
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="text-[0.7rem] font-semibold tracking-[0.16em] text-white/45 uppercase">
@@ -637,7 +640,7 @@ export function LandingBoardDemo() {
                   <BoardThumb
                     src={item.imageUrl}
                     aspect="aspect-[4/5]"
-                    sizes="(max-width: 640px) 24vw, 160px"
+                    sizes="(max-width: 640px) 36vw, 220px"
                   />
                   <p className="px-0.5 py-1 text-[0.5rem] tracking-[0.08em] text-[var(--ink)]/70">
                     {item.label || "ref"}
@@ -649,7 +652,7 @@ export function LandingBoardDemo() {
                   <BoardThumb
                     src={item.imageUrl}
                     aspect="aspect-[5/4]"
-                    sizes="(max-width: 640px) 22vw, 140px"
+                    sizes="(max-width: 640px) 32vw, 200px"
                     className="opacity-90"
                   />
                 </div>
