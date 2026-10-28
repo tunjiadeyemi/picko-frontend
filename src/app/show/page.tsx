@@ -163,7 +163,7 @@ export default function ShowPage() {
                   Spacery · discovery
                 </p>
                 <h1 className="font-display text-4xl font-semibold tracking-tight md:mt-2 md:text-6xl">
-                  The show
+                  Show room
                 </h1>
                 <p className="mt-2 max-w-xl text-sm text-foreground/75 md:mt-4 md:text-base md:leading-relaxed md:text-foreground/80">
                   <span className="md:hidden">Swipe rows. Tap to pin.</span>
@@ -223,7 +223,7 @@ export default function ShowPage() {
                 </Button>
                 <p className="max-w-[14rem] text-right text-xs leading-relaxed text-muted-foreground">
                   Prefer to build first? Start empty and pull from the show
-                  later.
+                  room later.
                 </p>
               </div>
             </header>

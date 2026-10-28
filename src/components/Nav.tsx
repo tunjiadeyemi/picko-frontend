@@ -151,7 +151,7 @@ export function Nav() {
         {/* Center links — desktop */}
         <nav className="hidden items-center justify-center gap-x-7 md:flex">
           <Link href="/show" className={linkClass}>
-            Show
+            Show room
           </Link>
           <Link href="/inspo" className={linkClass}>
             New board
@@ -210,7 +210,7 @@ export function Nav() {
               className={menuLinkClass}
               onClick={() => setMenuOpen(false)}
             >
-              Show
+              Show room
             </Link>
             <Link
               href="/inspo"
