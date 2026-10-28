@@ -44,7 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SmoothScroll />
         <Nav />
         {/* Offset for fixed nav (~3.5rem + border) */}
-        <div className="flex-1 pt-14">{children}</div>
+        <div className="flex-1 pt-14 bg-[color-mix(in_srgb,var(--mist)_70%,white)]">{children}</div>
       </body>
     </html>
   );

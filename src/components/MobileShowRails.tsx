@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { GalleryPhoto } from "@/components/GalleryPhoto";
 import type { GalleryItem } from "@/lib/types";
 
 type MobileShowRailsProps = {
@@ -74,9 +75,6 @@ function RailTile({
   onPin: () => void;
   loading: "lazy" | "eager";
 }) {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
-
   return (
     <button
       type="button"
@@ -84,31 +82,18 @@ function RailTile({
       className="show-mobile-tile relative block h-full w-full overflow-hidden border-0 p-0 text-left"
       title={`Pin “${item.title}” to a board`}
     >
-      {!isLoaded && !hasError && (
-        <div className="absolute inset-0 animate-pulse bg-[#141414]" />
-      )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <GalleryPhoto
         src={item.imageUrl}
         alt={item.title}
         loading={loading}
-        decoding="async"
-        className={`h-full w-full object-cover transition-opacity duration-500 ${
-          isLoaded ? "opacity-100" : "opacity-0"
-        }`}
-        onLoad={() => setIsLoaded(true)}
-        onError={() => setHasError(true)}
+        sizes="(max-width: 640px) 68vw, 260px"
+        className="h-full w-full object-cover transition-opacity duration-500"
       />
       <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2.5 pt-8 pb-2.5">
         <span className="line-clamp-2 text-left text-[0.7rem] leading-snug text-white/90">
           {item.title}
         </span>
       </span>
-      {hasError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#1a1a1a] text-xs text-neutral-500">
-          Unavailable
-        </div>
-      )}
     </button>
   );
 }

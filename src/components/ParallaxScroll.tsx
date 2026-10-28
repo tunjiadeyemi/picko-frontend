@@ -8,6 +8,7 @@ import {
   useTransform,
   type MotionValue,
 } from "framer-motion";
+import { GalleryPhoto } from "@/components/GalleryPhoto";
 import type { GalleryItem } from "@/lib/types";
 
 type ParallaxScrollProps = {
@@ -191,9 +192,6 @@ function GalleryImage({
   onClick: () => void;
   loading?: "lazy" | "eager";
 }) {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
-
   return (
     <button
       type="button"
@@ -201,26 +199,15 @@ function GalleryImage({
       className="show-gallery-image overflow-hidden cursor-pointer relative border-0 p-0 text-left"
       title={`Pin “${item.title}” to a board`}
     >
-      {!isLoaded && !hasError && (
-        <div className="absolute inset-0 animate-pulse bg-[#0a0a0a]" />
-      )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <GalleryPhoto
         src={item.imageUrl}
         alt={item.title}
         loading={loading}
-        decoding="async"
-        className={`optimized-gallery-image object-cover w-full h-full transition-transform duration-1000 ease-out ${
-          isLoaded ? "opacity-100" : "opacity-0"
-        }`}
-        onLoad={() => setIsLoaded(true)}
-        onError={() => setHasError(true)}
+        /* ~1/4 viewport per column on desktop parallax */
+        sizes="(max-width: 768px) 45vw, (max-width: 1280px) 28vw, 420px"
+        skeletonClassName="absolute inset-0 animate-pulse bg-[#0a0a0a]"
+        className="optimized-gallery-image h-full w-full object-cover transition-transform duration-1000 ease-out"
       />
-      {hasError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#141414]">
-          <span className="text-sm text-neutral-500">Image unavailable</span>
-        </div>
-      )}
     </button>
   );
 }
