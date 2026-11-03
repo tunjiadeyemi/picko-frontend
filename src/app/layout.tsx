@@ -1,26 +1,79 @@
 import type { Metadata } from "next";
-import { DM_Sans, Instrument_Serif, Unbounded } from "next/font/google";
+import localFont from "next/font/local";
 import { Nav } from "@/components/Nav";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
-const sans = DM_Sans({
-  subsets: ["latin"],
+/**
+ * Self-hosted via next/font/local (not next/font/google).
+ * Avoids intermittent Vercel/Turbopack failures when Google returns
+ * extensionless `/l/font?kit=…` URLs (next.js#99114).
+ */
+const sans = localFont({
+  src: [
+    {
+      path: "./fonts/dm-sans-latin-400-normal.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-sans-latin-400-italic.woff2",
+      weight: "400",
+      style: "italic",
+    },
+    {
+      path: "./fonts/dm-sans-latin-500-normal.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-sans-latin-700-normal.woff2",
+      weight: "700",
+      style: "normal",
+    },
+  ],
   variable: "--font-sans",
+  display: "swap",
 });
 
-const display = Unbounded({
+const display = localFont({
+  src: [
+    {
+      path: "./fonts/unbounded-latin-500-normal.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "./fonts/unbounded-latin-600-normal.woff2",
+      weight: "600",
+      style: "normal",
+    },
+    {
+      path: "./fonts/unbounded-latin-700-normal.woff2",
+      weight: "700",
+      style: "normal",
+    },
+  ],
   variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  display: "swap",
 });
 
-const accent = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
+const accent = localFont({
+  src: [
+    {
+      path: "./fonts/instrument-serif-latin-400-normal.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "./fonts/instrument-serif-latin-400-italic.woff2",
+      weight: "400",
+      style: "italic",
+    },
+  ],
   variable: "--font-accent",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
