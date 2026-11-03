@@ -16,3 +16,15 @@ export const PICKO_PRO_PLANS = {
 } as const;
 
 export type PickoProCadence = keyof typeof PICKO_PRO_PLANS;
+
+/** Free boards stay small; Pro can pin every carousel slide. */
+export const FREE_MAX_REFERENCES = 6;
+
+/** Pro is unlimited in product copy; Infinity for client checks. */
+export function maxReferences(isPro: boolean): number {
+  return isPro ? Number.POSITIVE_INFINITY : FREE_MAX_REFERENCES;
+}
+
+export function referencesAtCap(count: number, isPro: boolean): boolean {
+  return count >= maxReferences(isPro);
+}

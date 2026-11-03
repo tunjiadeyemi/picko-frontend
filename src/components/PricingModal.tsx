@@ -27,6 +27,7 @@ type Props = {
 };
 
 const FEATURES = [
+  "Unlimited references & Instagram carousel slides",
   "AI moodboard copy from your references",
   "Motion export (story WebM)",
   "Generate presentations from a board",
@@ -90,8 +91,8 @@ export function PricingModal({
             Unlock {featureLabel}
           </DialogTitle>
           <DialogDescription className="text-[0.9rem] leading-relaxed text-muted-foreground">
-            Classic boards stay free. Pro adds AI, motion, and presentations
-            when you need them.
+            Classic boards stay free. Pro unlocks unlimited references, AI,
+            motion, and presentations.
           </DialogDescription>
         </DialogHeader>
 

@@ -29,8 +29,8 @@ export function LandingPricing() {
               </span>
             </h2>
             <p className="mt-4 max-w-xl text-[0.95rem] leading-relaxed text-muted-foreground">
-              Boards, links, and exports stay free. Upgrade for AI moodboards,
-              motion clips, and presentations.
+              Boards, links, and exports stay free. Upgrade for unlimited
+              references, AI moodboards, motion clips, and presentations.
             </p>
           </ScrollReveal>
 
@@ -46,7 +46,7 @@ export function LandingPricing() {
                 <p className="mt-1 text-sm text-muted-foreground">Forever</p>
                 <ul className="mt-6 space-y-2 text-sm leading-relaxed text-foreground/80">
                   <li>Unlimited classic moodboards</li>
-                  <li>URL + upload references</li>
+                  <li>Up to 6 references per board</li>
                   <li>Edit, share, PNG export</li>
                 </ul>
                 <Link
@@ -95,6 +95,7 @@ export function LandingPricing() {
                 </div>
                 <ul className="mt-6 space-y-2 text-sm leading-relaxed text-foreground/80">
                   <li>Everything in Free</li>
+                  <li>Unlimited references & carousel slides</li>
                   <li>Generate with AI</li>
                   <li>Motion export</li>
                   <li>AI presentations</li>

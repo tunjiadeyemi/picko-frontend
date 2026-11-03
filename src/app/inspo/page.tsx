@@ -24,6 +24,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PricingModal } from "@/components/PricingModal";
+import {
+  FREE_MAX_REFERENCES,
+  maxReferences,
+  referencesAtCap,
+} from "@/lib/pricing";
 
 type RefDraft = {
   id: string;
@@ -75,6 +80,7 @@ function InspoPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [refs, setRefs] = useState<RefDraft[]>([]);
   const [pricingOpen, setPricingOpen] = useState(false);
+  const [pricingFeature, setPricingFeature] = useState("AI moodboards");
   const [isPro, setIsPro] = useState(false);
   const [pendingSlides, setPendingSlides] = useState<{
     resolve: ResolveResult;
@@ -84,6 +90,16 @@ function InspoPageInner() {
   } | null>(null);
 
   const canBuild = refs.length > 0;
+  const refCap = maxReferences(isPro);
+  const atRefCap = referencesAtCap(refs.length, isPro);
+  const refSlotsLeft = Number.isFinite(refCap)
+    ? Math.max(0, refCap - refs.length)
+    : Number.POSITIVE_INFINITY;
+
+  function openProForRefs() {
+    setPricingFeature("Unlimited references");
+    setPricingOpen(true);
+  }
 
   useEffect(() => {
     if (!getToken()) {
@@ -170,17 +186,28 @@ function InspoPageInner() {
     selected: string,
     slides: string[],
   ) {
-    setRefs((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        imageUrl: selected,
-        title: resolvedRes.title,
-        source: resolvedRes.source,
-        slides,
-        selected,
-      },
-    ]);
+    setRefs((prev) => {
+      if (referencesAtCap(prev.length, isPro)) {
+        if (!isPro) openProForRefs();
+        setError(
+          isPro
+            ? "Reference limit reached"
+            : `Free plans allow ${FREE_MAX_REFERENCES} references. Upgrade to Pro for unlimited.`,
+        );
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          imageUrl: selected,
+          title: resolvedRes.title,
+          source: resolvedRes.source,
+          slides,
+          selected,
+        },
+      ];
+    });
   }
 
   function togglePendingSlide(src: string) {
@@ -192,9 +219,15 @@ function InspoPageInner() {
         if (p.selected.length <= 1) return p;
         return { ...p, selected: p.selected.filter((s) => s !== src) };
       }
-      const room = 6 - refs.length;
-      if (p.selected.length >= room) {
-        setError(`You can add up to ${room} more reference${room === 1 ? "" : "s"} (${6} max)`);
+      if (Number.isFinite(refSlotsLeft) && p.selected.length >= refSlotsLeft) {
+        if (!isPro) {
+          openProForRefs();
+          setError(
+            `Free plans allow ${FREE_MAX_REFERENCES} references. Upgrade to Pro for unlimited.`,
+          );
+        } else {
+          setError("Reference limit reached");
+        }
         return p;
       }
       setError(null);
@@ -204,24 +237,36 @@ function InspoPageInner() {
 
   function selectAllPendingSlides() {
     if (!pendingSlides) return;
-    const room = Math.max(0, 6 - refs.length);
-    if (!room) {
-      setError("You already have 6 references");
+    if (atRefCap) {
+      if (!isPro) openProForRefs();
+      setError(
+        isPro
+          ? "Reference limit reached"
+          : `Free plans allow ${FREE_MAX_REFERENCES} references. Upgrade to Pro for unlimited.`,
+      );
       return;
     }
     setError(null);
-    const next = pendingSlides.slides.slice(0, room);
+    const next = Number.isFinite(refSlotsLeft)
+      ? pendingSlides.slides.slice(0, refSlotsLeft)
+      : pendingSlides.slides;
     setPendingSlides({ ...pendingSlides, selected: next });
   }
 
   function confirmPendingSlides() {
     if (!pendingSlides || !pendingSlides.selected.length) return;
-    const room = 6 - refs.length;
-    if (room <= 0) {
-      setError("You can add up to 6 references");
+    if (atRefCap) {
+      if (!isPro) openProForRefs();
+      setError(
+        isPro
+          ? "Reference limit reached"
+          : `Free plans allow ${FREE_MAX_REFERENCES} references. Upgrade to Pro for unlimited.`,
+      );
       return;
     }
-    const chosen = pendingSlides.selected.slice(0, room);
+    const chosen = Number.isFinite(refSlotsLeft)
+      ? pendingSlides.selected.slice(0, refSlotsLeft)
+      : pendingSlides.selected;
     const { resolve: resolvedRes, slides } = pendingSlides;
     setRefs((prev) => [
       ...prev,
@@ -234,8 +279,14 @@ function InspoPageInner() {
         selected: src,
       })),
     ]);
-    if (pendingSlides.selected.length > room) {
-      setError(`Added ${room} slide${room === 1 ? "" : "s"} (max 6 references)`);
+    if (
+      Number.isFinite(refSlotsLeft) &&
+      pendingSlides.selected.length > refSlotsLeft
+    ) {
+      setError(
+        `Added ${refSlotsLeft} slide${refSlotsLeft === 1 ? "" : "s"} (free max ${FREE_MAX_REFERENCES} — Pro is unlimited)`,
+      );
+      openProForRefs();
     }
     setPendingSlides(null);
     setUrl("");
@@ -257,15 +308,26 @@ function InspoPageInner() {
   async function buildBoard(useAi: boolean) {
     if (!refs.length) return;
     if (useAi && !isPro) {
+      setPricingFeature("AI moodboards");
       setPricingOpen(true);
+      return;
+    }
+    if (refs.length > FREE_MAX_REFERENCES && !isPro) {
+      openProForRefs();
       return;
     }
     setLoading(useAi ? "ai" : "classic");
     setError(null);
     try {
+      const needsAuth = useAi || refs.length > FREE_MAX_REFERENCES;
+      if (needsAuth && !getToken()) {
+        openProForRefs();
+        setLoading(null);
+        return;
+      }
       const mood = await api<MoodboardResult>("/inspo/moodboard", {
         method: "POST",
-        auth: useAi ? true : false,
+        auth: needsAuth,
         body: {
           title: clipTitle(refs[0]?.title),
           source: refs[0]?.source,
@@ -280,6 +342,12 @@ function InspoPageInner() {
       await openBoardDraft(mood);
     } catch (err) {
       if (err instanceof ApiError && err.code === "PRO_REQUIRED") {
+        const msg = err.message.toLowerCase();
+        setPricingFeature(
+          msg.includes("reference")
+            ? "Unlimited references"
+            : "AI moodboards",
+        );
         setPricingOpen(true);
       } else if (err instanceof ApiError) setError(err.message);
       else setError(err instanceof Error ? err.message : "Build failed");
@@ -289,8 +357,13 @@ function InspoPageInner() {
 
   async function addFromFile(file: File | null) {
     if (!file) return;
-    if (refs.length >= 6) {
-      setError("You can add up to 6 references");
+    if (atRefCap) {
+      if (!isPro) openProForRefs();
+      setError(
+        isPro
+          ? "Reference limit reached"
+          : `Free plans allow ${FREE_MAX_REFERENCES} references. Upgrade to Pro for unlimited.`,
+      );
       return;
     }
     if (file.size > 8_000_000) {
@@ -373,7 +446,7 @@ function InspoPageInner() {
         <div className="flex flex-wrap gap-3 pt-2">
           <Button
             type="submit"
-            disabled={resolving || !url.trim() || refs.length >= 6}
+            disabled={resolving || !url.trim() || atRefCap}
             className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white hover:bg-[color-mix(in_srgb,var(--signal)_88%,black)]"
           >
             {resolving ? (
@@ -391,7 +464,7 @@ function InspoPageInner() {
           <Label
             htmlFor="file"
             className={`inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-foreground/20 px-4 text-sm font-medium hover:bg-foreground/5 ${
-              refs.length >= 6 || uploading ? "pointer-events-none opacity-50" : ""
+              atRefCap || uploading ? "pointer-events-none opacity-50" : ""
             }`}
           >
             {uploading ? (
@@ -405,7 +478,7 @@ function InspoPageInner() {
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               className="sr-only"
-              disabled={refs.length >= 6 || uploading}
+              disabled={atRefCap || uploading}
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
                 e.target.value = "";
@@ -413,6 +486,16 @@ function InspoPageInner() {
               }}
             />
           </Label>
+          {atRefCap && !isPro && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-sm"
+              onClick={openProForRefs}
+            >
+              Unlock unlimited · Pro
+            </Button>
+          )}
         </div>
 
         {error && (
@@ -433,11 +516,11 @@ function InspoPageInner() {
               <p className="mt-1 text-sm text-muted-foreground">
                 This post has {pendingSlides.slides.length} images. Select one
                 or more ({pendingSlides.selected.length} selected
-                {refs.length > 0
-                  ? ` · ${Math.max(0, 6 - refs.length)} slot${
-                      6 - refs.length === 1 ? "" : "s"
-                    } left`
-                  : ""}
+                {Number.isFinite(refSlotsLeft) && refs.length > 0
+                  ? ` · ${refSlotsLeft} slot${refSlotsLeft === 1 ? "" : "s"} left`
+                  : isPro
+                    ? ""
+                    : ` · free max ${FREE_MAX_REFERENCES}`}
                 ).
               </p>
             </div>
@@ -446,7 +529,7 @@ function InspoPageInner() {
               variant="outline"
               className="h-9 rounded-sm"
               onClick={selectAllPendingSlides}
-              disabled={refs.length >= 6}
+              disabled={atRefCap}
             >
               Select all
             </Button>
@@ -489,7 +572,7 @@ function InspoPageInner() {
             <Button
               type="button"
               onClick={confirmPendingSlides}
-              disabled={!pendingSlides.selected.length || refs.length >= 6}
+              disabled={!pendingSlides.selected.length || atRefCap}
               className="h-11 rounded-sm bg-[var(--signal)] px-5 font-semibold tracking-wide uppercase text-white"
             >
               <Plus />
@@ -517,10 +600,17 @@ function InspoPageInner() {
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-foreground/10 pt-8">
             <div>
               <h2 className="font-display text-2xl font-semibold tracking-tight">
-                References ({refs.length}/6)
+                References (
+                {isPro
+                  ? refs.length
+                  : `${refs.length}/${FREE_MAX_REFERENCES}`}
+                )
               </h2>
               <p className="text-sm text-muted-foreground">
-                Mix URL and uploaded refs, then open the board editor.
+                Mix URL and uploaded refs, then open the board editor
+                {isPro
+                  ? " — Pro: unlimited."
+                  : ` — free max ${FREE_MAX_REFERENCES}, Pro is unlimited.`}
               </p>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
@@ -605,7 +695,7 @@ function InspoPageInner() {
       <PricingModal
         open={pricingOpen}
         onOpenChange={setPricingOpen}
-        featureLabel="AI moodboards"
+        featureLabel={pricingFeature}
       />
     </main>
   );
