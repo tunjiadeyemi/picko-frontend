@@ -15,11 +15,13 @@ import { flushSync } from "react-dom";
 import {
   Check,
   CheckSquare,
+  Clapperboard,
   Copy,
   CopyPlus,
   Crop,
   Download,
   ExternalLink,
+  Eye,
   FlipHorizontal2,
   GripVertical,
   HeartHandshake,
@@ -27,13 +29,15 @@ import {
   ImagePlus,
   Layers2,
   Link2,
+  Film,
   ListChecks,
   ListTodo,
   Loader2,
-  Clapperboard,
+  Lock,
   Maximize2,
   Minimize2,
   Minus,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Pipette,
@@ -45,11 +49,13 @@ import {
   StickyNote,
   Trash2,
   Type,
+  Unlock,
   Wand2,
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { AnimatePresence, motion } from "framer-motion";
 import { api, getToken, mediaDisplayUrl } from "@/lib/api";
+import { ClientFeedbackPanel } from "@/components/ClientFeedbackPanel";
 import { PricingModal } from "@/components/PricingModal";
 import {
   downloadBlob,
@@ -60,12 +66,18 @@ import {
   MOODBOARD_EMOJIS,
   MOODBOARD_FONTS,
 } from "@/lib/moodboard-icons";
-import { isDecorativeItem, layoutFromTiles } from "@/lib/moodboard-layout";
+import { extractPaletteFromImageUrl } from "@/lib/extract-palette";
+import {
+  isDecorativeItem,
+  isImmobileItem,
+  layoutFromTiles,
+} from "@/lib/moodboard-layout";
 import {
   AESTHETIC_PRESETS,
   OUTFIT_ZONES,
   SERVICE_CATEGORIES,
   applyAestheticPreset,
+  buildStoryboardTemplateAdditions,
   buildWeddingTemplateAdditions,
   serviceCategoryLabel,
 } from "@/lib/moodboard-presets";
@@ -405,12 +417,15 @@ type Props = {
   board: MoodboardResult;
   onBoardUpdate?: (board: MoodboardResult) => void;
   editable?: boolean;
+  /** Client share mode — feedback panel, no tools */
+  clientMode?: boolean;
 };
 
 export function EditableMoodboard({
   board,
   onBoardUpdate,
   editable = true,
+  clientMode = false,
 }: Props) {
   const isMobile = useIsMobile();
   const isMobileRef = useRef(isMobile);
@@ -469,7 +484,9 @@ export function EditableMoodboard({
   const [shareUrl, setShareUrl] = useState<string | null>(
     board.shareSlug ? `/boards/${board.shareSlug}` : null,
   );
-  const [copied, setCopied] = useState<"view" | "edit" | false>(false);
+  const [copied, setCopied] = useState<"view" | "edit" | "client" | false>(
+    false,
+  );
   const [error, setError] = useState<string | null>(null);
   const [pricingOpen, setPricingOpen] = useState(false);
   const [isPro, setIsPro] = useState(false);
@@ -1387,6 +1404,165 @@ export function EditableMoodboard({
     if (firstService) setSelectedIds([firstService.id]);
   }
 
+  function addStoryboardTemplate() {
+    const additions = buildStoryboardTemplateAdditions(items, maxZ(items));
+    if (!additions.length) return;
+    persist([...items, ...additions]);
+  }
+
+  /** Lock selected image(s) as sacred refs and spawn editable working copies. */
+  function makeWorkingCopies() {
+    const targets = selectedIds
+      .map((id) => items.find((i) => i.id === id))
+      .filter((i): i is MoodboardLayoutItem => Boolean(i && i.type === "image"));
+    if (!targets.length) return;
+    let z = maxZ(items);
+    const lockedIds = new Set(targets.map((t) => t.id));
+    const clones: MoodboardLayoutItem[] = [];
+    const newIds: string[] = [];
+    for (const src of targets) {
+      const nid = crypto.randomUUID();
+      newIds.push(nid);
+      clones.push({
+        ...src,
+        id: nid,
+        x: clamp(src.x + 5, 0, 100 - src.w),
+        y: clamp(src.y + 5, 0, 100 - src.h),
+        z: ++z,
+        isReference: false,
+        locked: false,
+        underlay: false,
+        opacity: 1,
+        label: src.label?.trim()
+          ? `${src.label.replace(/\s·\swork$/i, "")} · work`
+          : "Working copy",
+        originalImageUrl: src.originalImageUrl || src.imageUrl,
+      });
+    }
+    persist([
+      ...items.map((i) =>
+        lockedIds.has(i.id)
+          ? {
+              ...i,
+              isReference: true,
+              locked: true,
+              label: i.label?.trim() ? i.label : "Ref",
+            }
+          : i,
+      ),
+      ...clones,
+    ]);
+    setSelectedIds(newIds);
+  }
+
+  function toggleReferenceLock() {
+    if (!selectedIds.length) return;
+    persist(
+      items.map((i) => {
+        if (!selectedIds.includes(i.id) || i.type !== "image") return i;
+        const next = !i.isReference;
+        return {
+          ...i,
+          isReference: next,
+          locked: next,
+        };
+      }),
+    );
+  }
+
+  function toggleUnderlay() {
+    if (!selectedIds.length) return;
+    persist(
+      items.map((i) => {
+        if (!selectedIds.includes(i.id)) return i;
+        const next = !i.underlay;
+        return {
+          ...i,
+          underlay: next,
+          opacity: next ? 0.35 : 1,
+          z: next ? Math.min(i.z, 3) : Math.max(i.z, maxZ(items) + 1),
+        };
+      }),
+    );
+  }
+
+  function setItemOpacity(id: string, opacity: number) {
+    persist(
+      items.map((i) =>
+        i.id === id
+          ? {
+              ...i,
+              opacity: clamp(opacity, 0.1, 1),
+              underlay: opacity < 0.55,
+            }
+          : i,
+      ),
+    );
+  }
+
+  async function extractColorsFromSelected() {
+    const img = selected?.type === "image" ? selected : null;
+    if (!img?.imageUrl) return;
+    setError(null);
+    try {
+      const colors = await extractPaletteFromImageUrl(
+        mediaDisplayUrl(img.imageUrl),
+        5,
+      );
+      let z = maxZ(items);
+      const bricks: MoodboardLayoutItem[] = colors.map((color, i) => ({
+        id: crypto.randomUUID(),
+        type: "swatch" as const,
+        x: clamp(img.x + img.w + 1.5, 0, 88),
+        y: clamp(img.y + i * 8, 0, 90),
+        w: 10,
+        h: 7,
+        z: ++z,
+        color,
+        label: color,
+      }));
+      persist([...items, ...bricks], {
+        palette: [...new Set([...(board.palette || []), ...colors])],
+      });
+      setSelectedIds(bricks.map((b) => b.id));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Couldn’t sample colors",
+      );
+    }
+  }
+
+  function updateImageCredit(
+    id: string,
+    patch: { credit?: string; creditUrl?: string },
+  ) {
+    persist(
+      items.map((i) =>
+        i.id === id && i.type === "image" ? { ...i, ...patch } : i,
+      ),
+    );
+  }
+
+  function exportCredits() {
+    const lines = items
+      .filter((i) => i.type === "image" && (i.credit || i.creditUrl || i.label))
+      .map((i, n) => {
+        const name = i.credit || i.label || `Pin ${n + 1}`;
+        const url = i.creditUrl || "";
+        return url ? `${n + 1}. ${name} — ${url}` : `${n + 1}. ${name}`;
+      });
+    const body =
+      lines.length > 0
+        ? `Picko — credits\n${board.title || "Board"}\n\n${lines.join("\n")}\n`
+        : `Picko — credits\n${board.title || "Board"}\n\n(No credits on pins yet — add Credit on an image.)\n`;
+    const blob = new Blob([body], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `picko-credits-${board.aesthetic || "board"}.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   function addEmptyService(category: ServiceCategory = serviceCategoryDraft) {
     setPendingEmoji(null);
     setCropOpen(false);
@@ -1877,6 +2053,11 @@ export function EditableMoodboard({
       );
       return;
     }
+    // Sacred refs / locked — select only, no drag/resize
+    if (isImmobileItem(item)) {
+      setSelectedIds([item.id]);
+      return;
+    }
     // Drop any in-flight drag before starting a new one
     dragCleanupRef.current?.();
     dragCleanupRef.current = null;
@@ -2166,14 +2347,32 @@ export function EditableMoodboard({
     return persistDraft();
   }
 
-  async function copyShare(kind: "view" | "edit" = "view") {
+  async function copyShare(kind: "view" | "edit" | "client" = "view") {
     const urls = await ensureSaved();
     if (!urls) return;
-    await navigator.clipboard.writeText(
-      kind === "edit" ? urls.editUrl : urls.viewUrl,
-    );
+    const url =
+      kind === "edit"
+        ? urls.editUrl
+        : kind === "client"
+          ? `${urls.viewUrl}?view=client`
+          : urls.viewUrl;
+    await navigator.clipboard.writeText(url);
     setCopied(kind);
     setTimeout(() => setCopied(false), 1500);
+  }
+
+  async function saveClientFeedback(text: string) {
+    const slug = board.shareSlug;
+    if (!slug) throw new Error("Board has no share link yet");
+    await api<{ clientFeedback: string }>(
+      `/inspo/moodboards/${slug}/feedback`,
+      {
+        method: "PATCH",
+        body: { clientFeedback: text },
+        auth: false,
+      },
+    );
+    onBoardUpdate?.({ ...board, clientFeedback: text });
   }
 
   function exportJson() {
@@ -2212,6 +2411,7 @@ export function EditableMoodboard({
           </h2>
           <p className="mt-1 text-[0.65rem] tracking-[0.16em] text-muted-foreground uppercase md:mt-2 md:text-[0.7rem]">
             Aesthetic · {board.aesthetic}
+            {clientMode ? " · Client view" : ""}
           </p>
           {board.description && (
             <p className="mt-2 hidden text-sm leading-relaxed text-foreground/80 md:mt-3 md:block">
@@ -2221,7 +2421,28 @@ export function EditableMoodboard({
         </div>
       </div>
 
-      {!editable && (
+      {clientMode && (
+        <ClientFeedbackPanel
+          initial={board.clientFeedback || ""}
+          onSave={saveClientFeedback}
+        />
+      )}
+
+      {editable && board.clientFeedback?.trim() && (
+        <aside className="rounded-sm border border-foreground/12 bg-[color-mix(in_srgb,var(--mist)_90%,white)] p-3 md:p-4">
+          <div className="mb-1 flex items-center gap-2">
+            <MessageSquare className="size-4 text-[var(--signal)]" />
+            <h2 className="text-[0.7rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              Client feedback
+            </h2>
+          </div>
+          <p className="whitespace-pre-wrap text-sm text-foreground/85">
+            {board.clientFeedback}
+          </p>
+        </aside>
+      )}
+
+      {!editable && !clientMode && (
         <div
           className={`flex flex-wrap gap-2 ${boardFullscreen && isMobile ? "hidden" : ""}`}
         >
@@ -2658,6 +2879,47 @@ export function EditableMoodboard({
                 >
                   Wedding
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={addStoryboardTemplate}
+                  title="Add numbered sequence frames"
+                >
+                  <Film />
+                  Storyboard
+                </Button>
+                <ToolSep />
+                <ToolLabel>Ref</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={makeWorkingCopies}
+                  disabled={
+                    !selectedIds.some((id) => {
+                      const i = items.find((x) => x.id === id);
+                      return i?.type === "image";
+                    })
+                  }
+                  title="Lock selection as sacred refs and spawn working copies"
+                >
+                  <CopyPlus />
+                  Working copy
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${
+                    selected?.isReference ? "border-[var(--signal)]" : ""
+                  }`}
+                  onClick={toggleReferenceLock}
+                  disabled={selected?.type !== "image"}
+                  title="Lock / unlock as sacred reference"
+                >
+                  {selected?.isReference ? <Lock /> : <Unlock />}
+                  {selected?.isReference ? "Unlock ref" : "Lock ref"}
+                </Button>
               </>
             )}
 
@@ -2669,7 +2931,7 @@ export function EditableMoodboard({
                   variant="outline"
                   className="h-9 rounded-sm"
                   onClick={openCrop}
-                  disabled={!cropTarget}
+                  disabled={!cropTarget || !!selected?.isReference}
                   title="Select a picture first"
                 >
                   <Crop />
@@ -2683,7 +2945,8 @@ export function EditableMoodboard({
                   disabled={
                     removingBg ||
                     selected?.type !== "image" ||
-                    !selected.imageUrl
+                    !selected.imageUrl ||
+                    !!selected.isReference
                   }
                   title="Select a picture first — first run downloads a model"
                   aria-busy={removingBg}
@@ -2788,13 +3051,90 @@ export function EditableMoodboard({
                   variant="outline"
                   className="h-9 rounded-sm"
                   onClick={flipSelected}
-                  disabled={!canFlip}
+                  disabled={!canFlip || !!selected?.isReference}
                   title="Flip horizontally"
                 >
                   <FlipHorizontal2 />
                   Flip
                 </Button>
                 {rotateControl}
+                <ToolSep />
+                <ToolLabel>Trace</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-9 rounded-sm ${
+                    selected?.underlay ? "border-[var(--signal)]" : ""
+                  }`}
+                  onClick={toggleUnderlay}
+                  disabled={!selectedIds.length}
+                  title="Ghost underlay for tracing"
+                >
+                  <Eye />
+                  Underlay
+                </Button>
+                {selected?.type === "image" && (
+                  <label
+                    className="inline-flex h-9 items-center gap-2 border border-foreground/15 px-2 text-[0.7rem] font-medium"
+                    title="Pin opacity"
+                  >
+                    Opacity
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={selected.opacity ?? 1}
+                      onChange={(e) =>
+                        setItemOpacity(selected.id, Number(e.target.value))
+                      }
+                      className="w-20"
+                    />
+                  </label>
+                )}
+                <ToolSep />
+                <ToolLabel>Sample</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => void extractColorsFromSelected()}
+                  disabled={selected?.type !== "image" || !selected.imageUrl}
+                  title="Pull palette bricks from this image"
+                >
+                  <Pipette />
+                  Extract colors
+                </Button>
+                <ToolSep />
+                <ToolLabel>Credit</ToolLabel>
+                {selected?.type === "image" ? (
+                  <>
+                    <Input
+                      className="h-9 max-w-[9rem] rounded-sm text-sm"
+                      placeholder="Artist name"
+                      value={selected.credit || ""}
+                      onChange={(e) =>
+                        updateImageCredit(selected.id, {
+                          credit: e.target.value,
+                        })
+                      }
+                    />
+                    <Input
+                      className="h-9 max-w-[11rem] rounded-sm text-sm"
+                      placeholder="Portfolio URL"
+                      value={selected.creditUrl || ""}
+                      onChange={(e) =>
+                        updateImageCredit(selected.id, {
+                          creditUrl: e.target.value,
+                        })
+                      }
+                    />
+                  </>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    Select an image
+                  </span>
+                )}
               </>
             )}
 
@@ -2979,6 +3319,30 @@ export function EditableMoodboard({
                     : isMobile
                       ? "Edit"
                       : "Edit link"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={() => void copyShare("client")}
+                  title="Client can leave feedback — tools stay locked"
+                >
+                  {copied === "client" ? <Check /> : <MessageSquare />}
+                  {copied === "client"
+                    ? "Copied"
+                    : isMobile
+                      ? "Client"
+                      : "Client link"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={exportCredits}
+                  title="Download artist credits as text"
+                >
+                  <Download />
+                  Credits
                 </Button>
                 <Button
                   type="button"
@@ -3347,6 +3711,9 @@ export function EditableMoodboard({
                 const fit =
                   item.objectFit === "contain" ? "contain" : "cover";
                 const decorative = isDecorativeItem(item);
+                const immobile = isImmobileItem(item);
+                const pinOpacity =
+                  typeof item.opacity === "number" ? item.opacity : 1;
 
                 return (
                   <div
@@ -3360,7 +3727,9 @@ export function EditableMoodboard({
                         : "overflow-hidden"
                     } ${
                       isSelected && editable && !decorative
-                        ? "outline outline-1 outline-[var(--signal)] outline-offset-0"
+                        ? item.isReference
+                          ? "outline outline-1 outline-dashed outline-[var(--signal)] outline-offset-0"
+                          : "outline outline-1 outline-[var(--signal)] outline-offset-0"
                         : ""
                     } ${
                       item.type === "frame" ||
@@ -3373,7 +3742,7 @@ export function EditableMoodboard({
                           : "shadow-[0_1px_0_rgba(12,14,18,0.06)]"
                     } ${decorative ? "pointer-events-none" : ""} ${
                       /* Claim the gesture on pieces so board/page scroll doesn't steal drags */
-                      editable && !decorative ? "touch-none" : ""
+                      editable && !decorative && !immobile ? "touch-none" : ""
                     }`}
                     style={{
                       left: `${item.x}%`,
@@ -3381,6 +3750,7 @@ export function EditableMoodboard({
                       width: `${item.w}%`,
                       height: `${item.h}%`,
                       zIndex: item.z,
+                      opacity: pinOpacity < 1 ? pinOpacity : undefined,
                       transform: item.rotate
                         ? `rotate(${item.rotate}deg)`
                         : undefined,
@@ -3389,11 +3759,15 @@ export function EditableMoodboard({
                         : pendingEmoji
                           ? "crosshair"
                           : editable
-                            ? cursorForEdge(isSelected ? hoverEdge : null)
+                            ? immobile
+                              ? "default"
+                              : cursorForEdge(isSelected ? hoverEdge : null)
                             : "default",
                       background:
                         item.type === "frame"
-                          ? item.zone || item.serviceSlot
+                          ? item.zone ||
+                              item.serviceSlot ||
+                              item.sequenceIndex
                             ? "transparent"
                             : item.bg || item.color || "#F3F4F7"
                           : item.type === "swatch"
@@ -3417,7 +3791,9 @@ export function EditableMoodboard({
                                       : undefined,
                       border:
                         item.type === "frame" &&
-                        (item.zone || item.serviceSlot)
+                        (item.zone ||
+                          item.serviceSlot ||
+                          item.sequenceIndex)
                           ? "1px dashed color-mix(in srgb, var(--foreground) 28%, transparent)"
                           : undefined,
                     }}
@@ -3464,10 +3840,10 @@ export function EditableMoodboard({
                           <div
                             className="flex shrink-0 items-center px-0.5 py-[9%]"
                             onPointerDown={(ev) => {
-                              if (editable) ev.stopPropagation();
+                              if (editable && !immobile) ev.stopPropagation();
                             }}
                           >
-                            {editable ? (
+                            {editable && !immobile ? (
                               <input
                                 className="w-full bg-transparent text-[0.65rem] tracking-[0.08em] text-foreground/70 outline-none placeholder:text-foreground/35"
                                 value={item.label || ""}
@@ -3510,8 +3886,20 @@ export function EditableMoodboard({
                         </div>
                       )
                     )}
+                    {item.isReference && (
+                      <span className="pointer-events-none absolute left-1.5 top-1.5 z-30 inline-flex items-center gap-0.5 rounded-[2px] bg-[color-mix(in_srgb,var(--mist)_90%,white)] px-1 py-0.5 text-[0.55rem] font-semibold tracking-[0.12em] text-foreground/70 uppercase">
+                        <Lock className="size-2.5" />
+                        Ref
+                      </span>
+                    )}
+                    {item.credit && item.type === "image" && (
+                      <span className="pointer-events-none absolute right-1.5 bottom-1.5 z-30 max-w-[80%] truncate rounded-[2px] bg-black/45 px-1.5 py-0.5 text-[0.55rem] text-white/90">
+                        {item.credit}
+                      </span>
+                    )}
                     {editable &&
                       !decorative &&
+                      !immobile &&
                       !pendingEmoji &&
                       item.type !== "line" &&
                       item.type !== "arrow" &&
@@ -3538,7 +3926,8 @@ export function EditableMoodboard({
                       ))}
                     {fitChooserId === item.id &&
                       item.type === "image" &&
-                      editable && (
+                      editable &&
+                      !immobile && (
                         <div
                           className="absolute bottom-2 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 border border-foreground/15 bg-background/35 px-1.5 py-1 backdrop-blur-md"
                           onPointerDown={(ev) => ev.stopPropagation()}
@@ -3571,10 +3960,14 @@ export function EditableMoodboard({
                         </div>
                       )}
                     {item.type === "frame" &&
-                      (item.zone || item.serviceSlot) &&
+                      (item.zone ||
+                        item.serviceSlot ||
+                        item.sequenceIndex) &&
                       item.label && (
                       <p className="pointer-events-none absolute left-2 top-2 rounded-[2px] bg-[color-mix(in_srgb,var(--mist)_88%,transparent)] px-1.5 py-0.5 text-[0.65rem] font-semibold tracking-[0.14em] text-foreground/55 uppercase">
-                        {item.label}
+                        {item.sequenceIndex
+                          ? `Frame ${item.label}`
+                          : item.label}
                       </p>
                     )}
                     {item.type === "swatch" && (

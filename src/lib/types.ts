@@ -204,6 +204,21 @@ export type MoodboardLayoutItem = {
   isCover?: boolean;
   /** Decorative / backdrop — not selectable or resizable */
   locked?: boolean;
+  /**
+   * Sacred reference pin — selectable but not moved/resized/edited.
+   * Pair with working-copy duplicates for messy edits.
+   */
+  isReference?: boolean;
+  /** 0–1 opacity (default 1). Underlay mode typically ~0.35 */
+  opacity?: number;
+  /** Ghost under sketches / working layers */
+  underlay?: boolean;
+  /** Artist / photographer credit line */
+  credit?: string;
+  /** Portfolio or profile URL for credit */
+  creditUrl?: string;
+  /** Storyboard frame index (1-based) when using sequence template */
+  sequenceIndex?: number;
 };
 
 export type MoodboardResult = {
@@ -236,6 +251,8 @@ export type MoodboardResult = {
   density?: CollageDensity;
   /** Cover / caption for IG-style export */
   coverCaption?: string;
+  /** Client-mode feedback left on the shared view link */
+  clientFeedback?: string;
 };
 
 export type SavedMoodboard = {

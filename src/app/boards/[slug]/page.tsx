@@ -30,8 +30,9 @@ function BoardEditorInner() {
     })();
   }, [slug]);
 
+  const clientMode = searchParams.get("view") === "client";
   const editable = Boolean(
-    board?.editKey && searchParams.get("k") === board.editKey,
+    !clientMode && board?.editKey && searchParams.get("k") === board.editKey,
   );
 
   return (
@@ -49,7 +50,7 @@ function BoardEditorInner() {
         </Alert>
       )}
 
-      {board && !editable && (
+      {board && !editable && !clientMode && (
         <p className="mb-3 text-sm text-muted-foreground md:mb-4">
           View only — open an edit link or your saved boards library to change
           this.
@@ -61,6 +62,7 @@ function BoardEditorInner() {
           board={board}
           onBoardUpdate={setBoard}
           editable={editable}
+          clientMode={clientMode}
         />
       )}
     </>

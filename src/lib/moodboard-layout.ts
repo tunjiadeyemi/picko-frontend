@@ -252,7 +252,14 @@ export function layoutFromTiles(board: MoodboardResult): MoodboardLayoutItem[] {
 
 /** Full-bleed wash frames from older seeds — treat as locked décor. */
 export function isDecorativeItem(item: MoodboardLayoutItem): boolean {
+  // Reference pins stay clickable (select) even when locked
+  if (item.isReference) return false;
   if (item.locked) return true;
   if (item.type !== "frame" || item.zone || item.serviceSlot) return false;
   return item.w >= 90 && item.h >= 90;
+}
+
+/** Can't drag / resize — locked décor or sacred reference. */
+export function isImmobileItem(item: MoodboardLayoutItem): boolean {
+  return Boolean(item.isReference || item.locked || isDecorativeItem(item));
 }

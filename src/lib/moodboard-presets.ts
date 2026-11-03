@@ -228,3 +228,73 @@ export function buildWeddingTemplateAdditions(
 
   return additions;
 }
+
+/** Numbered storyboard / sequence frames (4×3). */
+export const STORYBOARD_FRAMES: {
+  index: number;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}[] = Array.from({ length: 12 }, (_, i) => {
+  const col = i % 4;
+  const row = Math.floor(i / 4);
+  return {
+    index: i + 1,
+    label: String(i + 1).padStart(2, "0"),
+    x: 3 + col * 24,
+    y: 14 + row * 28,
+    w: 22,
+    h: 24,
+  };
+});
+
+export function buildStoryboardTemplateAdditions(
+  existing: MoodboardLayoutItem[],
+  startZ: number,
+): MoodboardLayoutItem[] {
+  const used = new Set(
+    existing
+      .map((i) => i.sequenceIndex)
+      .filter((n): n is number => typeof n === "number"),
+  );
+  const additions: MoodboardLayoutItem[] = [];
+  let z = startZ;
+
+  if (!existing.some((i) => i.type === "text" && i.label === "Storyboard")) {
+    additions.push({
+      id: crypto.randomUUID(),
+      type: "text",
+      x: 3,
+      y: 3,
+      w: 55,
+      h: 8,
+      z: ++z,
+      text: "Sequence",
+      label: "Storyboard",
+      color: "#0C0E12",
+      fontFamily: MOODBOARD_FONTS[0].family,
+      isStickyNote: false,
+    });
+  }
+
+  for (const frame of STORYBOARD_FRAMES) {
+    if (used.has(frame.index)) continue;
+    additions.push({
+      id: crypto.randomUUID(),
+      type: "frame",
+      x: frame.x,
+      y: frame.y,
+      w: frame.w,
+      h: frame.h,
+      z: 1,
+      bg: "transparent",
+      color: "transparent",
+      label: frame.label,
+      sequenceIndex: frame.index,
+    });
+  }
+
+  return additions;
+}
