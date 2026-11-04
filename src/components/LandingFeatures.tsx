@@ -29,7 +29,7 @@ type Feature = {
   accent?: string;
   body: string;
   steps: string[];
-  sample: "pin" | "fill" | "artist" | "share" | "mood" | "credits";
+  sample: "pin" | "fill" | "artist" | "share" | "mood" | "credits" | "motion";
 };
 
 /** Differentiating board moves — skip generic Canva-style drag/templates/undo. */
@@ -111,6 +111,19 @@ const FEATURES: Feature[] = [
       "You see feedback when you reopen the board.",
     ],
     sample: "share",
+  },
+  {
+    id: "motion",
+    eyebrow: "Pro · Motion",
+    title: "Board → story clip",
+    accent: "in one pass.",
+    body: "Ken Burns + title burn-in recorded from the live collage — a vertical WebM ready for Stories, not a timeline you have to animate by hand.",
+    steps: [
+      "Arrange the board until the look reads.",
+      "Share → Generate motion (Pro).",
+      "Download the story WebM and drop it in IG / WhatsApp.",
+    ],
+    sample: "motion",
   },
 ];
 
@@ -358,6 +371,48 @@ function ShareSample() {
   );
 }
 
+function MotionSample({ reduce }: { reduce: boolean | null }) {
+  return (
+    <SampleShell className="bg-[linear-gradient(180deg,#1a1c22,#0c0e12)]">
+      {/* Phone story frame */}
+      <div className="absolute inset-y-4 left-1/2 w-[42%] max-w-[11rem] -translate-x-1/2 overflow-hidden rounded-[1.1rem] border border-white/15 bg-[#12141a] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)]">
+        <motion.div
+          className="absolute inset-0"
+          animate={
+            reduce
+              ? undefined
+              : { scale: [1.05, 1.18, 1.05], x: ["0%", "-3%", "0%"] }
+          }
+          transition={{ duration: 4.5, repeat: Infinity, ease }}
+        >
+          <Image
+            src={IMG.a.src}
+            alt=""
+            fill
+            sizes="180px"
+            quality={68}
+            className="object-cover opacity-90"
+          />
+        </motion.div>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
+        <motion.p
+          className="absolute bottom-8 left-3 right-3 font-display text-sm font-semibold tracking-tight text-white"
+          animate={reduce ? undefined : { opacity: [0, 1, 1, 0] }}
+          transition={{ duration: 4.5, repeat: Infinity, times: [0, 0.2, 0.75, 1] }}
+        >
+          Soft tailoring
+        </motion.p>
+        <p className="absolute bottom-3 left-3 text-[0.55rem] font-semibold tracking-[0.14em] text-white/55 uppercase">
+          Story · WebM
+        </p>
+      </div>
+      <span className="absolute right-4 top-4 bg-[var(--signal)] px-2 py-0.5 text-[0.55rem] font-semibold tracking-[0.14em] text-white uppercase">
+        Pro
+      </span>
+    </SampleShell>
+  );
+}
+
 function FeatureSample({
   kind,
   reduce,
@@ -378,6 +433,8 @@ function FeatureSample({
       return <CreditsSample />;
     case "share":
       return <ShareSample />;
+    case "motion":
+      return <MotionSample reduce={reduce} />;
   }
 }
 
