@@ -28,6 +28,7 @@ import {
   ImageDown,
   ImagePlus,
   Layers2,
+  LayoutGrid,
   Link2,
   Film,
   ListChecks,
@@ -48,7 +49,9 @@ import {
   Square,
   StickyNote,
   Trash2,
+  Redo2,
   Type,
+  Undo2,
   Unlock,
   Wand2,
 } from "lucide-react";
@@ -74,15 +77,33 @@ import {
 } from "@/lib/moodboard-layout";
 import {
   AESTHETIC_PRESETS,
-  OUTFIT_ZONES,
   SERVICE_CATEGORIES,
   applyAestheticPreset,
-  buildStoryboardTemplateAdditions,
-  buildWeddingTemplateAdditions,
   serviceCategoryLabel,
 } from "@/lib/moodboard-presets";
+import {
+  BUILTIN_BOARD_TEMPLATES,
+  buildBoardTemplateAdditions,
+  deleteCustomBoardTemplate,
+  loadCustomBoardTemplates,
+  saveCustomBoardTemplate,
+  type BoardTemplateMeta,
+} from "@/lib/moodboard-board-templates";
+import {
+  AUTO_LAYOUT_OPTIONS,
+  applyAutoLayout,
+  autoFillEmptySlots,
+  fillSlotFromImage,
+  listFillTargets,
+  syncMoodFromImage,
+} from "@/lib/moodboard-compose";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import {
+  useMoodboardHistory,
+  type HistoryMode,
+} from "@/hooks/useMoodboardHistory";
 import type {
+  CollageDensity,
   MoodboardChecklistLine,
   MoodboardLayoutItem,
   MoodboardResult,
@@ -219,6 +240,8 @@ type DragMode = {
   liveW: number;
   liveH: number;
   raf: number;
+  /** Layout before this gesture (for undo) */
+  historyBase: MoodboardLayoutItem[];
 };
 
 const MIN_W = 4;
@@ -469,8 +492,14 @@ export function EditableMoodboard({
   const [boardZoom, setBoardZoom] = useState(1);
   const [boardFullscreen, setBoardFullscreen] = useState(false);
   const [toolGroup, setToolGroup] = useState<
-    "add" | "edit" | "image" | "style" | "refs" | "share" | null
+    "add" | "edit" | "image" | "style" | "templates" | "refs" | "share" | null
   >(null);
+  const [customTemplates, setCustomTemplates] = useState<BoardTemplateMeta[]>(
+    [],
+  );
+  const [templateNameDraft, setTemplateNameDraft] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [syncingMood, setSyncingMood] = useState(false);
   const [saving, setSaving] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [removingBgStatus, setRemovingBgStatus] = useState("");
@@ -493,6 +522,7 @@ export function EditableMoodboard({
   const [presentationNote, setPresentationNote] = useState<string | null>(
     null,
   );
+  const history = useMoodboardHistory();
 
   useEffect(() => {
     if (!getToken()) {
@@ -502,6 +532,17 @@ export function EditableMoodboard({
     void api<{ plan?: string }>("/auth/me")
       .then((me) => setIsPro(me.plan === "pro"))
       .catch(() => setIsPro(false));
+  }, []);
+
+  useEffect(() => {
+    setCustomTemplates(
+      loadCustomBoardTemplates().map((t) => ({
+        id: t.id,
+        label: t.label,
+        description: t.description,
+        builtin: false,
+      })),
+    );
   }, []);
 
   const selectedId = selectedIds[selectedIds.length - 1] ?? null;
@@ -522,6 +563,7 @@ export function EditableMoodboard({
     setPendingEmoji(null);
     setCropOpen(false);
     setEditKey(board.editKey ?? null);
+    history.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.imageUrl, board.aesthetic, board.shareSlug]);
 
@@ -668,12 +710,40 @@ export function EditableMoodboard({
   );
 
   const persist = useCallback(
-    (next: MoodboardLayoutItem[], extra?: Partial<MoodboardResult>) => {
+    (
+      next: MoodboardLayoutItem[],
+      extra?: Partial<MoodboardResult>,
+      historyMode: HistoryMode = true,
+    ) => {
+      if (editable && historyMode !== false) {
+        history.recordBefore(itemsRef.current, historyMode);
+      }
+      itemsRef.current = next;
       setItems(next);
       onBoardUpdate?.(boardMeta(next, extra));
     },
-    [boardMeta, onBoardUpdate],
+    [boardMeta, editable, history, onBoardUpdate],
   );
+
+  function undoLayout() {
+    const prev = history.undo(itemsRef.current);
+    if (!prev) return;
+    itemsRef.current = prev;
+    setItems(prev);
+    setSelectedIds([]);
+    setFitChooserId(null);
+    onBoardUpdate?.(boardMeta(prev));
+  }
+
+  function redoLayout() {
+    const next = history.redo(itemsRef.current);
+    if (!next) return;
+    itemsRef.current = next;
+    setItems(next);
+    setSelectedIds([]);
+    setFitChooserId(null);
+    onBoardUpdate?.(boardMeta(next));
+  }
 
   function maxZ(list: MoodboardLayoutItem[]) {
     return list.reduce((m, i) => Math.max(m, i.z), 0);
@@ -790,6 +860,7 @@ export function EditableMoodboard({
   function patchChecklist(
     id: string,
     patch: (lines: MoodboardChecklistLine[]) => MoodboardChecklistLine[],
+    historyMode: HistoryMode = "coalesce",
   ) {
     persist(
       items.map((i) => {
@@ -799,6 +870,8 @@ export function EditableMoodboard({
           checklistItems: patch(i.checklistItems ?? []),
         };
       }),
+      undefined,
+      historyMode,
     );
   }
 
@@ -807,6 +880,8 @@ export function EditableMoodboard({
       items.map((i) =>
         i.id === id && i.type === "text" ? { ...i, label } : i,
       ),
+      undefined,
+      "coalesce",
     );
   }
 
@@ -815,6 +890,8 @@ export function EditableMoodboard({
       items.map((i) =>
         i.id === id && i.type === "checklist" ? { ...i, label } : i,
       ),
+      undefined,
+      "coalesce",
     );
   }
 
@@ -913,6 +990,10 @@ export function EditableMoodboard({
               : i.label || color;
         return { ...i, color, label };
       }),
+      undefined,
+      patch.label !== undefined && patch.color === undefined
+        ? "coalesce"
+        : true,
     );
   }
 
@@ -1102,8 +1183,7 @@ export function EditableMoodboard({
             }
           : i,
       );
-      setItems(next);
-      onBoardUpdate?.(boardMeta(next));
+      persist(next);
     } catch (err) {
       setError(
         err instanceof Error
@@ -1329,6 +1409,17 @@ export function EditableMoodboard({
       if (typing) return;
 
       const meta = e.metaKey || e.ctrlKey;
+      if (meta && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redoLayout();
+        else undoLayout();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redoLayout();
+        return;
+      }
       if (meta && e.key.toLowerCase() === "a") {
         e.preventDefault();
         selectAll();
@@ -1371,43 +1462,127 @@ export function EditableMoodboard({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editable, items, selectedIds]);
+  }, [editable, items, selectedIds, history.version]);
 
-  function addOutfitZones() {
-    const existing = new Set(items.map((i) => i.zone).filter(Boolean));
-    const additions: MoodboardLayoutItem[] = [];
-    for (const zone of OUTFIT_ZONES) {
-      if (!zone.id || existing.has(zone.id)) continue;
-      additions.push({
-        id: crypto.randomUUID(),
-        type: "frame",
-        x: zone.x,
-        y: zone.y,
-        w: zone.w,
-        h: zone.h,
-        z: 1, // keep under content
-        bg: "transparent",
-        color: "transparent",
-        label: zone.label,
-        zone: zone.id,
-      });
+  function refreshCustomTemplates() {
+    setCustomTemplates(
+      loadCustomBoardTemplates().map((t) => ({
+        id: t.id,
+        label: t.label,
+        description: t.description,
+        builtin: false,
+      })),
+    );
+  }
+
+  function applyBoardTemplate(templateId: string) {
+    const isCustom = templateId.startsWith("custom-");
+    const additions = buildBoardTemplateAdditions(
+      templateId,
+      isCustom ? [] : items,
+      isCustom ? 0 : maxZ(items),
+    );
+    if (!additions.length) {
+      setError("That template is already on the board (or empty)");
+      return;
     }
-    if (!additions.length) return;
-    persist([...items, ...additions]);
+    setError(null);
+    // Built-ins add missing pieces; custom kits replace the board (undoable)
+    const next = isCustom ? additions : [...items, ...additions];
+    persist(next);
+    const first =
+      additions.find((i) => i.type === "service") ||
+      additions.find((i) => i.type === "checklist") ||
+      additions[0];
+    if (first) setSelectedIds([first.id]);
   }
 
-  function addWeddingTemplate() {
-    const additions = buildWeddingTemplateAdditions(items, maxZ(items));
-    if (!additions.length) return;
-    persist([...items, ...additions]);
-    const firstService = additions.find((i) => i.type === "service");
-    if (firstService) setSelectedIds([firstService.id]);
+  function saveCurrentAsTemplate() {
+    const name = templateNameDraft.trim();
+    if (!name) {
+      setError("Name your template first");
+      setSavingTemplate(true);
+      return;
+    }
+    if (!items.length) {
+      setError("Add something to the board before saving a template");
+      return;
+    }
+    saveCustomBoardTemplate(name, items);
+    setTemplateNameDraft("");
+    setSavingTemplate(false);
+    refreshCustomTemplates();
+    setError(null);
   }
 
-  function addStoryboardTemplate() {
-    const additions = buildStoryboardTemplateAdditions(items, maxZ(items));
-    if (!additions.length) return;
-    persist([...items, ...additions]);
+  function removeCustomTemplate(id: string) {
+    deleteCustomBoardTemplate(id);
+    refreshCustomTemplates();
+  }
+
+  function runAutoLayout(density: CollageDensity) {
+    const next = applyAutoLayout(items, density);
+    persist(next, { density });
+  }
+
+  function fillSelectedSlot() {
+    const selectedItems = selectedIds
+      .map((id) => items.find((i) => i.id === id))
+      .filter((i): i is MoodboardLayoutItem => Boolean(i));
+    const image = selectedItems.find((i) => i.type === "image" && i.imageUrl);
+    const target = selectedItems.find(
+      (i) => i.id !== image?.id && listFillTargets([i]).length > 0,
+    );
+    if (!image || !target) {
+      setError(
+        "Select an image and a template slot (frame or service), then Fill slot",
+      );
+      return;
+    }
+    const next = fillSlotFromImage(items, image.id, target.id);
+    if (!next) {
+      setError("Couldn’t fill that slot");
+      return;
+    }
+    setError(null);
+    persist(next);
+    setSelectedIds([image.id]);
+  }
+
+  function fillEmptySlotsFromSelection() {
+    const imageIds = selectedIds.filter((id) => {
+      const i = items.find((x) => x.id === id);
+      return i?.type === "image" && i.imageUrl;
+    });
+    const next = autoFillEmptySlots(
+      items,
+      imageIds.length ? imageIds : undefined,
+    );
+    if (next === items) {
+      setError("No empty slots to fill — add a template, then try again");
+      return;
+    }
+    setError(null);
+    persist(next);
+  }
+
+  async function runMoodSync() {
+    const sourceId =
+      selected?.type === "image" && selected.imageUrl
+        ? selected.id
+        : items.find((i) => i.isCover)?.id ||
+          items.find((i) => i.type === "image" && i.imageUrl)?.id ||
+          null;
+    setSyncingMood(true);
+    setError(null);
+    try {
+      const result = await syncMoodFromImage(items, board, sourceId);
+      persist(result.items, result.boardPatch);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mood sync failed");
+    } finally {
+      setSyncingMood(false);
+    }
   }
 
   /** Lock selected image(s) as sacred refs and spawn editable working copies. */
@@ -1540,6 +1715,8 @@ export function EditableMoodboard({
       items.map((i) =>
         i.id === id && i.type === "image" ? { ...i, ...patch } : i,
       ),
+      undefined,
+      "coalesce",
     );
   }
 
@@ -1608,6 +1785,11 @@ export function EditableMoodboard({
       >
     >,
   ) {
+    const typing =
+      patch.label !== undefined ||
+      patch.serviceHandle !== undefined ||
+      patch.serviceUrl !== undefined ||
+      patch.serviceNotes !== undefined;
     persist(
       items.map((i) => {
         if (i.id !== id || i.type !== "service") return i;
@@ -1620,6 +1802,8 @@ export function EditableMoodboard({
         }
         return next;
       }),
+      undefined,
+      typing ? "coalesce" : true,
     );
   }
 
@@ -1698,6 +1882,8 @@ export function EditableMoodboard({
       items,
       presetId,
     );
+    history.recordBefore(itemsRef.current, true);
+    itemsRef.current = nextItems;
     setItems(nextItems);
     onBoardUpdate?.(nextBoard);
   }
@@ -2012,6 +2198,12 @@ export function EditableMoodboard({
     }
     dragRef.current = null;
 
+    const moved =
+      drag.liveX !== drag.orig.x ||
+      drag.liveY !== drag.orig.y ||
+      drag.liveW !== drag.orig.w ||
+      drag.liveH !== drag.orig.h;
+
     const nextItems = itemsRef.current.map((it) =>
       it.id === drag.id
         ? {
@@ -2023,8 +2215,18 @@ export function EditableMoodboard({
           }
         : it,
     );
-    itemsRef.current = nextItems;
-    setItems(nextItems);
+
+    if (moved && editable) {
+      history.pushPast(drag.historyBase);
+      itemsRef.current = nextItems;
+      setItems(nextItems);
+      onBoardUpdate?.(boardMeta(nextItems));
+    } else {
+      // Click-only: keep bring-to-front z without an undo step
+      itemsRef.current = nextItems;
+      setItems(nextItems);
+      onBoardUpdate?.(boardMeta(nextItems));
+    }
 
     if (
       drag.kind === "resize" &&
@@ -2033,9 +2235,6 @@ export function EditableMoodboard({
     ) {
       setFitChooserId(drag.id);
     }
-    requestAnimationFrame(() => {
-      onBoardUpdate?.(boardMeta(itemsRef.current));
-    });
   }
 
   function beginItemInteraction(
@@ -2072,6 +2271,7 @@ export function EditableMoodboard({
     const startY = e.clientY;
     // Snapshot layout from the live list — `item` can be a stale render closure.
     const live = itemsRef.current.find((i) => i.id === item.id) ?? item;
+    const historyBase = history.cloneLayout(itemsRef.current);
     const top = maxZ(itemsRef.current) + 1;
     setItems((prev) => {
       const next = prev.map((i) => (i.id === item.id ? { ...i, z: top } : i));
@@ -2092,6 +2292,7 @@ export function EditableMoodboard({
       liveW: live.w,
       liveH: live.h,
       raf: 0,
+      historyBase,
     };
 
     const pointerId = e.pointerId;
@@ -2215,6 +2416,8 @@ export function EditableMoodboard({
       items.map((i) =>
         i.id === id && i.type === "image" ? { ...i, label } : i,
       ),
+      undefined,
+      "coalesce",
     );
   }
 
@@ -2259,7 +2462,11 @@ export function EditableMoodboard({
   }
 
   function updateText(id: string, text: string) {
-    persist(items.map((i) => (i.id === id ? { ...i, text } : i)));
+    persist(
+      items.map((i) => (i.id === id ? { ...i, text } : i)),
+      undefined,
+      "coalesce",
+    );
   }
 
   function boardViewUrl(slug: string) {
@@ -2567,6 +2774,7 @@ export function EditableMoodboard({
                   ["edit", "Edit"],
                   ["image", "Image"],
                   ["style", "Style"],
+                  ["templates", "Templates"],
                   ...(board.references?.length
                     ? ([["refs", "Pin from refs"]] as const)
                     : []),
@@ -2598,6 +2806,30 @@ export function EditableMoodboard({
           </AnimatePresence>
 
           <div className="flex shrink-0 items-center gap-2">
+            {editable && (
+              <div className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)]">
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                  disabled={!history.canUndo}
+                  aria-label="Undo"
+                  title="Undo (⌘Z)"
+                  onClick={undoLayout}
+                >
+                  <Undo2 className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="flex size-8 items-center justify-center border-l border-foreground/15 text-foreground/70 hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                  disabled={!history.canRedo}
+                  aria-label="Redo"
+                  title="Redo (⌘⇧Z)"
+                  onClick={redoLayout}
+                >
+                  <Redo2 className="size-3.5" />
+                </button>
+              </div>
+            )}
             <div
               className="inline-flex items-center border border-foreground/15 bg-[color-mix(in_srgb,var(--paper)_88%,white)]"
               title="Zoom board · ⌘/Ctrl + scroll"
@@ -2809,6 +3041,30 @@ export function EditableMoodboard({
 
             {toolGroup === "edit" && (
               <>
+                <ToolLabel>History</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={undoLayout}
+                  disabled={!history.canUndo}
+                  title="Undo (⌘Z)"
+                >
+                  <Undo2 />
+                  Undo
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={redoLayout}
+                  disabled={!history.canRedo}
+                  title="Redo (⌘⇧Z)"
+                >
+                  <Redo2 />
+                  Redo
+                </Button>
+                <ToolSep />
                 <ToolLabel>Select</ToolLabel>
                 <Button
                   type="button"
@@ -2859,36 +3115,6 @@ export function EditableMoodboard({
                 <ToolSep />
                 <ToolLabel>Transform</ToolLabel>
                 {rotateControl}
-                <ToolSep />
-                <ToolLabel>Guides</ToolLabel>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  onClick={addOutfitZones}
-                  title="Add outfit zone frames"
-                >
-                  Zones
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  onClick={addWeddingTemplate}
-                  title="Add wedding vendor slots + empty service pins"
-                >
-                  Wedding
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 rounded-sm"
-                  onClick={addStoryboardTemplate}
-                  title="Add numbered sequence frames"
-                >
-                  <Film />
-                  Storyboard
-                </Button>
                 <ToolSep />
                 <ToolLabel>Ref</ToolLabel>
                 <Button
@@ -3138,8 +3364,176 @@ export function EditableMoodboard({
               </>
             )}
 
+            {toolGroup === "templates" && (
+              <>
+                <ToolLabel>Kits</ToolLabel>
+                {BUILTIN_BOARD_TEMPLATES.map((t) => (
+                  <Button
+                    key={t.id}
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-sm"
+                    onClick={() => applyBoardTemplate(t.id)}
+                    title={t.description}
+                  >
+                    {t.id === "storyboard" ? <Film /> : null}
+                    {t.label}
+                  </Button>
+                ))}
+                <ToolSep />
+                <ToolLabel>Smart fill</ToolLabel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={fillSelectedSlot}
+                  title="Select an image + a slot (frame/service), then fill"
+                >
+                  <ImagePlus />
+                  Fill slot
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 rounded-sm"
+                  onClick={fillEmptySlotsFromSelection}
+                  title="Pour selected images (or all) into empty template slots"
+                >
+                  Auto-fill slots
+                </Button>
+                <ToolSep />
+                <ToolLabel>Yours</ToolLabel>
+                {customTemplates.length === 0 && !savingTemplate && (
+                  <span className="text-xs text-muted-foreground">
+                    None saved yet
+                  </span>
+                )}
+                {customTemplates.map((t) => (
+                  <div key={t.id} className="inline-flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 rounded-sm"
+                      onClick={() => applyBoardTemplate(t.id)}
+                      title={t.description}
+                    >
+                      {t.label}
+                    </Button>
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center border border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                      title={`Delete “${t.label}”`}
+                      onClick={() => removeCustomTemplate(t.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {savingTemplate ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <Input
+                      className="h-9 w-36 rounded-sm text-sm"
+                      placeholder="Template name"
+                      value={templateNameDraft}
+                      autoFocus
+                      onChange={(e) => setTemplateNameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          saveCurrentAsTemplate();
+                        }
+                        if (e.key === "Escape") {
+                          setSavingTemplate(false);
+                          setTemplateNameDraft("");
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 rounded-sm"
+                      onClick={saveCurrentAsTemplate}
+                      disabled={!items.length}
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 rounded-sm"
+                      onClick={() => {
+                        setSavingTemplate(false);
+                        setTemplateNameDraft("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-sm"
+                    onClick={() => {
+                      setSavingTemplate(true);
+                      setTemplateNameDraft(board.title?.trim() || "My template");
+                    }}
+                    disabled={!items.length}
+                    title="Save the current board layout as a reusable kit"
+                  >
+                    <Plus />
+                    Save as template
+                  </Button>
+                )}
+              </>
+            )}
+
             {toolGroup === "style" && (
               <>
+                  <ToolLabel>
+                    <span className="inline-flex items-center gap-1">
+                      <LayoutGrid className="size-3.5" />
+                      Layout
+                    </span>
+                  </ToolLabel>
+                  {AUTO_LAYOUT_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      variant="outline"
+                      className={`h-9 rounded-sm ${
+                        board.density === opt.id
+                          ? "border-[var(--signal)]"
+                          : ""
+                      }`}
+                      title={opt.hint}
+                      onClick={() => runAutoLayout(opt.id)}
+                      disabled={!items.some((i) => i.type === "image")}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                  <ToolSep />
+                  <ToolLabel>Mood</ToolLabel>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-sm"
+                    onClick={() => void runMoodSync()}
+                    disabled={
+                      syncingMood ||
+                      !items.some((i) => i.type === "image" && i.imageUrl)
+                    }
+                    title="Pull palette + fonts from cover (or selected) image"
+                  >
+                    {syncingMood ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Wand2 />
+                    )}
+                    {syncingMood ? "Syncing…" : "Sync from image"}
+                  </Button>
+                  <ToolSep />
                   <ToolLabel>
                     <span className="inline-flex items-center gap-1">
                       <Pipette className="size-3.5" />
