@@ -626,7 +626,7 @@ function InspoPageInner() {
                     Opening…
                   </>
                 ) : (
-                  "Generate"
+                  "Open Board"
                 )}
               </Button>
               <Button

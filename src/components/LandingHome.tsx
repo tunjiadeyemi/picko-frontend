@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { LandingBoardDemo } from "@/components/LandingBoardDemo";
+import { LandingFeatures } from "@/components/LandingFeatures";
 import { LandingPricing } from "@/components/LandingPricing";
 import { ScrollReveal, Stagger, StaggerItem } from "@/components/ScrollReveal";
 import { LANDING_HERO } from "@/lib/landing-images";
@@ -166,6 +167,10 @@ export function LandingHome() {
 
       <div id="board-demo" className="scroll-mt-16">
         <LandingBoardDemo />
+      </div>
+
+      <div id="features" className="scroll-mt-16">
+        <LandingFeatures />
       </div>
 
       {/* Across industries */}
