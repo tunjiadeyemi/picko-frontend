@@ -18,7 +18,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
-import { PICKO_PRO_PLANS, type PickoProCadence } from "@/lib/pricing";
+import {
+  PICKO_PRO_PLANS,
+  PRO_CHECKOUT_ENABLED,
+  type PickoProCadence,
+} from "@/lib/pricing";
 
 type Props = {
   open: boolean;
@@ -53,6 +57,10 @@ export function PricingModal({
   }, [open]);
 
   async function upgrade() {
+    if (!PRO_CHECKOUT_ENABLED) {
+      setError("Pro checkout is paused for now — check back soon.");
+      return;
+    }
     if (!signedIn) return;
     setLoading(true);
     setError(null);
@@ -170,7 +178,15 @@ export function PricingModal({
         </div>
 
         <DialogFooter className="mx-0 mb-0 flex-col gap-2.5 rounded-none border-t border-foreground/8 bg-white/80 p-5 sm:flex-col sm:space-x-0">
-          {signedIn ? (
+          {!PRO_CHECKOUT_ENABLED ? (
+            <Button
+              type="button"
+              disabled
+              className="h-11 w-full rounded-full bg-foreground/15 text-sm font-medium text-foreground/55"
+            >
+              Checkout coming soon
+            </Button>
+          ) : signedIn ? (
             <Button
               type="button"
               disabled={loading}
@@ -211,7 +227,9 @@ export function PricingModal({
             </Button>
           )}
           <p className="text-center text-[0.7rem] leading-relaxed text-muted-foreground">
-            Cancel anytime. Classic boards stay free.
+            {PRO_CHECKOUT_ENABLED
+              ? "Cancel anytime. Classic boards stay free."
+              : "Payments are paused while we finish billing — Pro stays free to preview."}
           </p>
         </DialogFooter>
       </DialogContent>

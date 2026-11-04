@@ -17,6 +17,9 @@ export const PICKO_PRO_PLANS = {
 
 export type PickoProCadence = keyof typeof PICKO_PRO_PLANS;
 
+/** Flip on when Bachs / payments are ready for production. */
+export const PRO_CHECKOUT_ENABLED = false;
+
 /** Free boards stay small; Pro can pin every carousel slide. */
 export const FREE_MAX_REFERENCES = 6;
 

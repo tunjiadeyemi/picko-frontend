@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { PricingModal } from "@/components/PricingModal";
 import { ScrollReveal, Stagger, StaggerItem } from "@/components/ScrollReveal";
-import { PICKO_PRO_PLANS } from "@/lib/pricing";
+import { PICKO_PRO_PLANS, PRO_CHECKOUT_ENABLED } from "@/lib/pricing";
 
 export function LandingPricing() {
   const [open, setOpen] = useState(false);
@@ -105,11 +105,16 @@ export function LandingPricing() {
                   onClick={() => setOpen(true)}
                   className="group mt-8 inline-flex items-center gap-2 rounded-full bg-[var(--ink)] py-2 pr-2 pl-5 text-sm font-medium tracking-wide text-white transition hover:bg-[color-mix(in_srgb,var(--ink)_88%,white)]"
                 >
-                  Upgrade to Pro
+                  {PRO_CHECKOUT_ENABLED ? "Upgrade to Pro" : "See Pro perks"}
                   <span className="flex size-8 items-center justify-center rounded-full bg-[var(--signal)] text-white transition duration-300 group-hover:scale-110 group-hover:rotate-12">
                     <ArrowUpRight className="size-3.5 transition duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </span>
                 </button>
+                {!PRO_CHECKOUT_ENABLED && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Checkout is paused for now.
+                  </p>
+                )}
               </div>
             </StaggerItem>
           </Stagger>
